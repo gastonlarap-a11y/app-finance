@@ -341,6 +341,10 @@ func TestCrossUserWritesAndReads(t *testing.T) {
 			t.Fatalf("Camila forecast %s comprometido = %s, want 0", m.Period, m.Comprometido)
 		}
 	}
+	cash := fin.CashFlowForecast(ctx, period, 3)
+	if cash.Error != nil || !cash.Data.Variable.Average.IsZero() || !cash.Data.PorCobrar.IsZero() {
+		t.Fatalf("Camila CashFlowForecast = %+v (err %v), want none of Gastón's spending or receivables", cash.Data, cash.Error)
+	}
 	if y := fin.YearSummary(ctx, 2030); y.Error != nil || len(y.Data.CategoriaMeses) != 0 {
 		t.Fatalf("Camila YearSummary.CategoriaMeses = %+v, want none", y)
 	}

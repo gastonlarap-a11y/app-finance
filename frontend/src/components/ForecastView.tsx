@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useAtom } from 'jotai'
-import { FinanceService } from '@/services/finance'
+import { FinanceService, type CashFlow } from '@/services/finance'
 import { periodAtom } from '@/atoms/finance'
 import { navigate } from '@/lib/useRoute'
 import { useInvalidate, useVersion } from '@/atoms/refresh'
 import { useQuery } from '@/lib/useQuery'
 import { compare, isNegative, isZero, maxAbs, ratio, sum } from '@/lib/money'
 import { formatCLP, periodLabel } from '@/lib/format'
-import { QueryError, Section, SegmentedControl, Skeleton, StatCard, tbl } from './ui'
+import { Callout, QueryError, Section, SegmentedControl, Skeleton, StatCard, tbl } from './ui'
 
 const HORIZONS = [
   { value: '6', label: '6 meses' },
@@ -27,15 +27,17 @@ export function ForecastView() {
   const months = Number(horizon)
 
   const query = useQuery(`${period}:${months}:${version}`, async () => {
-    const res = await FinanceService.CommitmentsForecast(period, months)
+    const res = await FinanceService.CashFlowForecast(period, months)
     if (res.error || !res.data) throw new Error(res.error?.message ?? 'proyección vacía')
     return res.data
   })
 
   if (query.status === 'error') return <QueryError message={query.error} onRetry={() => invalidate('ledger')} />
-  const data = query.data
-  if (!data) return <ForecastSkeleton />
+  const cash = query.data
+  if (!cash) return <ForecastSkeleton />
+  const data = cash.months
   const stale = query.status === 'loading'
+  const anyVariable = data.some((m) => !isZero(m.gastoVariable) || !isZero(m.porCobrar))
 
   const scale = maxAbs(data.flatMap((m) => [m.comprometido, m.ingresos]))
   const last = data[data.length - 1]
@@ -55,7 +57,15 @@ export function ForecastView() {
         <SegmentedControl label="Horizonte" value={horizon} options={HORIZONS} onChange={setHorizon} />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {last && (
+          <StatCard
+            label={`Saldo estimado a ${periodLabel(last.period)}`}
+            value={formatCLP(last.saldoEstimado)}
+            tone={isNegative(last.saldoEstimado) ? 'danger' : 'success'}
+            hint="Lo comprometido, tu gasto habitual y lo que te deben"
+          />
+        )}
         {tightest && (
           <StatCard
             label="Mes más ajustado"
@@ -75,6 +85,8 @@ export function ForecastView() {
         <StatCard label="Cuotas por pagar" value={formatCLP(sum(data.map((m) => m.cuotas)))} hint={`En los próximos ${months} meses`} />
       </div>
 
+      <Assumptions cash={cash} />
+
       <Section title="Mes a mes">
         <div className={`@container ${tbl.wrap}`}>
           <table className={tbl.table}>
@@ -86,7 +98,9 @@ export function ForecastView() {
                 {anySavings && <th className={`${tbl.th} text-right`}>Ahorro</th>}
                 <th className={`${tbl.th} text-right`}>Ingresos</th>
                 <th className={`${tbl.th} text-right`}>Libre</th>
+                {anyVariable && <th className={`${tbl.th} text-right`}>Variable (est.)</th>}
                 <th className={`${tbl.th} hidden text-right @2xl:table-cell`}>Saldo proy.</th>
+                <th className={`${tbl.th} text-right`}>Saldo est.</th>
                 <th className={`${tbl.th} hidden w-1/4 @4xl:table-cell`}>
                   <span className="sr-only">Comprometido vs ingresos</span>
                 </th>
@@ -117,8 +131,17 @@ export function ForecastView() {
                   <td className={`${tbl.td} ${tbl.num} font-medium ${isNegative(m.libre) ? 'text-negative-fg' : 'text-positive-fg'}`}>
                     {formatCLP(m.libre)}
                   </td>
+                  {anyVariable && (
+                    <td className={`${tbl.td} ${tbl.num} text-fg-muted`}>
+                      {isZero(m.gastoVariable) ? '—' : `−${formatCLP(m.gastoVariable)}`}
+                      {!isZero(m.porCobrar) && <span className="block text-xs text-positive-fg">+{formatCLP(m.porCobrar)} te deben</span>}
+                    </td>
+                  )}
                   <td className={`${tbl.td} ${tbl.num} hidden @2xl:table-cell ${isNegative(m.saldoProyectado) ? 'text-negative-fg' : 'text-fg-muted'}`}>
                     {formatCLP(m.saldoProyectado)}
+                  </td>
+                  <td className={`${tbl.td} ${tbl.num} font-medium ${isNegative(m.saldoEstimado) ? 'text-negative-fg' : 'text-fg'}`}>
+                    {formatCLP(m.saldoEstimado)}
                   </td>
                   <td className={`${tbl.td} hidden @4xl:table-cell`} aria-hidden="true">
                     <div className="relative h-3 w-full overflow-hidden rounded-full bg-sunken">
@@ -148,6 +171,33 @@ export function ForecastView() {
         </div>
       </Section>
     </div>
+  )
+}
+
+// Assumptions says, in words, what the estimated balance adds on top of the
+// committed: never an estimate the user cannot see the basis of.
+function Assumptions({ cash }: { cash: CashFlow }) {
+  const v = cash.variable
+  return (
+    <Callout title="Supuestos del saldo estimado">
+      <ul className="list-disc space-y-1 pl-5">
+        {v.months > 0 ? (
+          <li>
+            Gasto variable: {formatCLP(v.average)} al mes, el promedio de tus compras de una cuota{' '}
+            {v.months === 1 ? `de ${periodLabel(v.from).toLowerCase()}` : `de ${periodLabel(v.from).toLowerCase()} a ${periodLabel(v.to).toLowerCase()}`}{' '}
+            (menos sus reembolsos). Al mes en curso se le descuenta lo que ya registraste.
+          </li>
+        ) : (
+          <li>Aún no hay un mes completo con gastos para estimar tu gasto variable: el saldo estimado sólo suma lo comprometido.</li>
+        )}
+        {cash.porCobrarEn !== '' && (
+          <li>
+            Lo que te deben ({formatCLP(cash.porCobrar)}) se cuenta en {periodLabel(cash.porCobrarEn).toLowerCase()}.
+          </li>
+        )}
+        <li>Las compras en cuotas y los gastos fijos ya están en lo comprometido; un mes conciliado parte de su saldo real.</li>
+      </ul>
+    </Callout>
   )
 }
 

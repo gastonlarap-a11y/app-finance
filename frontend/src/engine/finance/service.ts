@@ -41,8 +41,11 @@ import type {
   FixedExpense,
   FixedExpenseResult,
   FixedExpenseView,
+  CashFlowMonth,
+  CashFlowResult,
   ForecastMonth,
   ForecastResult,
+  VariableEstimate,
   ImportBatch,
   ImportCandidate,
   ImportItem,
@@ -423,6 +426,7 @@ const MAX_INSTALLMENTS = 120
 
 const defaultSearchLimit = 50
 const maxSearchLimit = 200
+const variableWindow = 3 // complete months averaged, like backend/finance/cashflow.go
 const netWorthMaxMonths = 36 // like backend/finance/networth.go
 const maxNoteLen = 500 // characters, like backend/finance/note.go
 const maxForecastMonths = 36
@@ -3065,6 +3069,51 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     return out
   }
 
+  // oneOffByMonth sums the user's single-cuota purchases of live expenses by
+  // billing month in [from, to] (mirror of cashflow.go).
+  function oneOffByMonth(user: number, from: string, to: string): Map<string, Money> {
+    const out = new Map<string, Money>()
+    for (const r of db.query(
+      `SELECT inst.period AS period, inst.amount AS amount FROM installments AS inst
+       JOIN expenses AS ex ON ex.id = inst.expense_id AND ex.deleted_at IS NULL AND ex.installments_total = 1
+       WHERE inst.user_id = ? AND inst.period >= ? AND inst.period <= ?`,
+      [user, from, to],
+    )) {
+      const p = asString(r.period)
+      out.set(p, (out.get(p) ?? Money.zero()).add(Money.fromString(asString(r.amount))))
+    }
+    return out
+  }
+
+  // variableSpending averages one-off purchases (net of their refunds) over the
+  // variableWindow complete months before cur, from the profile's first expense
+  // month (mirror of cashflow.go).
+  function variableSpending(user: number, cur: string): VariableEstimate {
+    const none: VariableEstimate = { average: '0', from: '', to: '', months: 0 }
+    const first = asString(
+      db.query(
+        `SELECT COALESCE(MIN(inst.period), '') AS first FROM installments AS inst
+         JOIN expenses AS ex ON ex.id = inst.expense_id AND ex.deleted_at IS NULL WHERE inst.user_id = ?`,
+        [user],
+      )[0]?.first,
+    )
+    const to = addMonths(cur, -1)
+    if (first === '' || first > to) return none
+    const windowStart = addMonths(cur, -variableWindow)
+    const from = first > windowStart ? first : windowStart
+    let total = [...oneOffByMonth(user, from, to).values()].reduce((acc, v) => acc.add(v), Money.zero())
+    total = total.sub(
+      sumAmounts(
+        `SELECT rf.amount AS amount FROM refunds AS rf
+         JOIN expenses AS ex ON ex.id = rf.expense_id AND ex.deleted_at IS NULL AND ex.installments_total = 1
+         WHERE rf.user_id = ? AND rf.period >= ? AND rf.period <= ?`,
+        [user, from, to],
+      ),
+    )
+    const months = monthsBetween(from, to) + 1
+    return { average: total.gt(Money.zero()) ? total.divRound(months).toString() : '0', from, to, months }
+  }
+
   // cumulativeBalanceBefore: the running balance carried into `period` and the
   // reconciled month it starts from ('' when none). Without a reconciliation it
   // is Σ salaries + Σ extras − Σ gastos − Σ ahorro of every earlier period; with
@@ -5575,6 +5624,46 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         db.exec('DELETE FROM savings_contributions WHERE id = ?', [id])
         return {}
       })
+    },
+
+    // ---------- cash flow forecast (mirror backend/finance/cashflow.go) ----------
+
+    async CashFlowForecast(fromPeriod: string, months: number): Promise<CashFlowResult> {
+      const base = await service.CommitmentsForecast(fromPeriod, months) // same validation, same committed numbers
+      if (base.error || !base.data) return { error: base.error }
+      const user = uid()
+      const cur = currentPeriod()
+      const to = addMonths(fromPeriod, months - 1)
+      const variable = variableSpending(user, cur)
+      const recorded = oneOffByMonth(user, fromPeriod > cur ? fromPeriod : cur, to)
+      const owed = sumAmounts(
+        `SELECT rcv.amount AS amount FROM receivables AS rcv
+         JOIN expenses AS ex ON ex.id = rcv.expense_id AND ex.deleted_at IS NULL
+         WHERE rcv.user_id = ? AND rcv.refund_id IS NULL`,
+        [user],
+      )
+      let owedIn = fromPeriod > cur ? fromPeriod : cur
+      if (owedIn > to || owed.isZero()) owedIn = ''
+      // A reconciled close restarts the estimate too, like saldoProyectado.
+      const real = reconciliationsIn(fromPeriod, to)
+      let adjust = Money.zero() // Σ (variable − receivables) since the last reconciled close
+      const out: CashFlowMonth[] = base.data.map((fm) => {
+        let gastoVariable = Money.zero()
+        if (fm.period >= cur) {
+          const left = Money.fromString(variable.average).sub(recorded.get(fm.period) ?? Money.zero())
+          if (left.gt(Money.zero())) gastoVariable = left
+        }
+        const porCobrar = fm.period === owedIn ? owed : Money.zero()
+        adjust = adjust.add(gastoVariable).sub(porCobrar)
+        if (real.has(fm.period)) adjust = Money.zero()
+        return {
+          ...fm,
+          gastoVariable: gastoVariable.toString(),
+          porCobrar: porCobrar.toString(),
+          saldoEstimado: Money.fromString(fm.saldoProyectado).sub(adjust).toString(),
+        }
+      })
+      return { data: { months: out, variable, porCobrar: owed.toString(), porCobrarEn: owedIn } }
     },
 
     // ---------- spending trend ----------
