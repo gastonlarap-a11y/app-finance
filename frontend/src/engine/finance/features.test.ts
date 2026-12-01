@@ -341,6 +341,7 @@ describe('aislamiento en escrituras por id y lecturas agregadas', () => {
     expect(ok(await finance.ListReceivables()).data).toEqual([])
     expect(ok(await finance.ListAccounts(period)).data?.accounts).toEqual([])
     expect(ok(await finance.CashFlowForecast(period, 3)).data).toMatchObject({ variable: { average: '0' }, porCobrar: '0' })
+    expect(ok(await finance.NetWorthHistory('2026-01', '2026-01')).data).toEqual([])
     expect(ok(await finance.UpcomingDues(`${period}-05`, 10)).data).toEqual([])
     expect(ok(await finance.ListCategoryBudgets(period)).data).toEqual([])
     for (const m of ok(await finance.CommitmentsForecast(period, 3)).data!) expect(m.comprometido).toBe('0')

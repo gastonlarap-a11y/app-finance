@@ -70,6 +70,8 @@ export type {
   MonthlySummary,
   MonthlySummaryResult,
   Movimiento,
+  NetWorthMonth,
+  NetWorthResult,
   OpResult,
   PeriodSalary,
   Reconciliation,

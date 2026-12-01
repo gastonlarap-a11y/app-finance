@@ -4,6 +4,8 @@
 // user id (session.active()), mirroring the desktop invariant.
 import type {
   AccountsClosingResult,
+  NetWorthMonth,
+  NetWorthResult,
   AccountsSummary,
   AppError,
   BaseSalaryResult,
@@ -391,6 +393,7 @@ const MAX_INSTALLMENTS = 120
 const defaultSearchLimit = 50
 const maxSearchLimit = 200
 const variableWindow = 3 // complete months averaged, like backend/finance/cashflow.go
+const netWorthMaxMonths = 36 // like backend/finance/networth.go
 const maxNoteLen = 500 // characters, like backend/finance/note.go
 const maxForecastMonths = 36
 
@@ -5096,6 +5099,79 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           unassignedGastos: sum.unassignedGastos,
         },
       }
+    },
+
+    // ---------- net worth (mirror backend/finance/networth.go) ----------
+
+    async NetWorthHistory(fromPeriod: string, toPeriod: string): Promise<NetWorthResult> {
+      if (!validPeriod(fromPeriod) || !validPeriod(toPeriod)) return { error: invalidPeriodError() }
+      if (fromPeriod > toPeriod) return { error: newError(ErrValidation, 'el período inicial es posterior al final') }
+      if (toPeriod > currentPeriod()) return { error: newError(ErrValidation, 'un mes que aún no empieza no tiene cierre') }
+      if (monthsBetween(fromPeriod, toPeriod) + 1 > netWorthMaxMonths) {
+        return { error: newError(ErrValidation, `el rango supera los ${netWorthMaxMonths} meses`) }
+      }
+      const user = uid()
+      const backing = new Set(
+        db
+          .query('SELECT account_id FROM savings_goals WHERE user_id = ? AND account_id IS NOT NULL AND deleted_at IS NULL', [user])
+          .map((r) => asNumber(r.account_id)),
+      )
+      // What was still to come at each close: cuotas billed later, receivables
+      // not settled yet. The purchase month is the date's YYYY-MM prefix.
+      const cuotas = db
+        .query(
+          `SELECT substr(ex.date, 1, 7) AS bought, inst.period AS due, inst.amount AS amount
+           FROM installments AS inst JOIN expenses AS ex ON ex.id = inst.expense_id AND ex.deleted_at IS NULL
+           WHERE inst.user_id = ? AND substr(ex.date, 1, 7) <= ? AND inst.period > substr(ex.date, 1, 7)`,
+          [user, toPeriod],
+        )
+        .map((r) => ({ bought: asString(r.bought), due: asString(r.due), amount: Money.fromString(asString(r.amount)) }))
+      const receivables = db
+        .query(
+          `SELECT substr(ex.date, 1, 7) AS bought, COALESCE(rf.period, '') AS due, rcv.amount AS amount
+           FROM receivables AS rcv JOIN expenses AS ex ON ex.id = rcv.expense_id AND ex.deleted_at IS NULL
+           LEFT JOIN refunds AS rf ON rf.id = rcv.refund_id
+           WHERE rcv.user_id = ? AND substr(ex.date, 1, 7) <= ?`,
+          [user, toPeriod],
+        )
+        .map((r) => ({ bought: asString(r.bought), due: asString(r.due), amount: Money.fromString(asString(r.amount)) }))
+
+      const out: NetWorthMonth[] = []
+      for (let m = fromPeriod; m <= toPeriod; m = addMonths(m, 1)) {
+        // The same summary ListAccounts and AccountsClosing use, so the three agree.
+        const sum = accountsSummary(m)
+        let cuentas = Money.zero()
+        let enMetas = Money.zero()
+        let conciliado = true
+        let open = 0
+        for (const a of sum.accounts) {
+          if (a.openingPeriod > m) continue
+          open++
+          const balance = Money.fromString(a.conciliacion?.saldoReal ?? a.balance)
+          if (!a.conciliacion) conciliado = false
+          cuentas = cuentas.add(balance)
+          if (backing.has(a.id)) enMetas = enMetas.add(balance)
+        }
+        if (open === 0) continue // no account open yet: nothing to measure this month
+        const deuda = sum.cards.reduce((acc, c) => acc.add(Money.fromString(c.owed)), Money.zero())
+        const porFacturar = cuotas
+          .filter((c) => c.bought <= m && c.due > m)
+          .reduce((acc, c) => acc.add(c.amount), Money.zero())
+        const porCobrar = receivables
+          .filter((r) => r.bought <= m && (r.due === '' || r.due > m))
+          .reduce((acc, r) => acc.add(r.amount), Money.zero())
+        out.push({
+          period: m,
+          cuentas: cuentas.toString(),
+          enMetas: enMetas.toString(),
+          deudaTarjetas: deuda.toString(),
+          cuotasPorFacturar: porFacturar.toString(),
+          porCobrar: porCobrar.toString(),
+          patrimonio: cuentas.sub(deuda).sub(porFacturar).add(porCobrar).toString(),
+          conciliado,
+        })
+      }
+      return { data: out }
     },
 
     // ---------- category budgets (presupuestos) ----------

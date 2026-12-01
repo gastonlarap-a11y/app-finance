@@ -29,6 +29,11 @@ Each rule holds in Go and in the web engine alike (Go⇄TS parity: `AGENTS.md`).
   `reconciliations` row before the month (real closing balance; the opening balance is one on the
   month before the first) + `flowsBetween` it and the month. Any new monthly flow must be added to
   `flowsBetween` (Go and TS) and to the year/forecast loops, which reset at a reconciled close.
+- **Net worth** (`networth.go`, TS mirror) = Σ account balances at the close (`accountsSummary`,
+  the real one where reconciled; goal-backed accounts included, shown as `enMetas`) − card
+  charges billed and unpaid (`CardOwed`) − cuotas of purchases made by then billed later +
+  unsettled receivables. A goal without an account is never added: its money is already in the
+  accounts. It reuses `accountsSummary` per month on purpose, so it always agrees with Conciliar.
 - **Fixed-expense charges go through `fixedCharge`** (Go `uf.go`, TS `engine/finance/fixedexpense.ts`):
   a fixed expense bills only where `billsIn` (its `interval_months` schedule) and converts UF amounts
   with that month's `uf_values` row. Never read `resolveAsOf` of a fixed expense as a peso charge.
