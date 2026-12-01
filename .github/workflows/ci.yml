@@ -59,12 +59,12 @@ jobs:
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # ≥ v2.14.0: built on x/tools 0.50, which reads go1.27.2's export data (v5).
-          version: v2.14.0
+          version: v2.15.0
       - name: Test (race detector)
         run: go test -race ./...
       # Pinned like everything else: @latest would change what runs without a commit.
       - name: Vulnerabilities (govulncheck)
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       # No native window on CI: compile-check the backend, don't run wails3 build.
       - name: Build (compile check)
         run: go build ./...

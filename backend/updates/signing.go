@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -36,9 +37,13 @@ const (
 	sigSuffix    = ".sig"
 	sigMaxBytes  = 1 << 10
 	sigFetchWait = 30 * time.Second
-	// assetURLKey is where Wails' GitHub provider stores the artifact's
-	// browser_download_url; the signature sits at the same URL + ".sig".
-	assetURLKey = "github.asset.url"
+	// releaseTagKey is where Wails' GitHub provider stores the release tag.
+	// The signature URL is built from it, not from "github.asset.url": since
+	// Wails v3.1.0 that key holds the API URL of the asset, which needs an
+	// Accept header and has no "<url>.sig" sibling.
+	releaseTagKey = "github.release.tag"
+	// downloadHost serves the public release downloads the workflow uploads to.
+	downloadHost = "https://github.com"
 )
 
 // parseSigningKey decodes the embedded PEM public key.
@@ -81,14 +86,15 @@ func signatureProblem(rel *updater.Release, pub ed25519.PublicKey) string {
 // to the user instead of failing as an opaque check error.
 type signedProvider struct {
 	updater.Provider
-	client *http.Client
+	repository string // "owner/repo" whose releases are the update feed
+	client     *http.Client
 }
 
-func newSignedProvider(inner updater.Provider, client *http.Client) *signedProvider {
+func newSignedProvider(inner updater.Provider, repository string, client *http.Client) *signedProvider {
 	if client == nil {
 		client = &http.Client{Timeout: sigFetchWait}
 	}
-	return &signedProvider{Provider: inner, client: client}
+	return &signedProvider{Provider: inner, repository: repository, client: client}
 }
 
 func (p *signedProvider) Check(ctx context.Context, req updater.CheckRequest) (*updater.Release, error) {
@@ -96,11 +102,11 @@ func (p *signedProvider) Check(ctx context.Context, req updater.CheckRequest) (*
 	if err != nil || rel == nil || rel.Verification == nil || len(rel.Verification.Digest) == 0 {
 		return rel, err
 	}
-	assetURL, _ := rel.Metadata[assetURLKey].(string)
-	if !strings.HasPrefix(assetURL, "https://") {
-		return nil, fmt.Errorf("release %s: unexpected artifact URL %q", rel.Version, assetURL)
+	sigURL, err := p.signatureURL(rel)
+	if err != nil {
+		return nil, fmt.Errorf("release %s: %w", rel.Version, err)
 	}
-	sig, err := p.fetchSignature(ctx, assetURL+sigSuffix)
+	sig, err := p.fetchSignature(ctx, sigURL)
 	if err != nil {
 		return nil, fmt.Errorf("release %s: %w", rel.Version, err)
 	}
@@ -109,6 +115,18 @@ func (p *signedProvider) Check(ctx context.Context, req updater.CheckRequest) (*
 		rel.Verification.Signature = sig
 	}
 	return rel, nil
+}
+
+// signatureURL is the public download URL of <artifact>.sig in rel's release:
+// https://github.com/<owner>/<repo>/releases/download/<tag>/<artifact>.sig.
+func (p *signedProvider) signatureURL(rel *updater.Release) (string, error) {
+	tag, _ := rel.Metadata[releaseTagKey].(string)
+	name := rel.Artifact.Filename
+	if tag == "" || name == "" {
+		return "", fmt.Errorf("release metadata lacks the tag (%q) or the artifact name (%q)", tag, name)
+	}
+	return fmt.Sprintf("%s/%s/releases/download/%s/%s%s",
+		downloadHost, p.repository, url.PathEscape(tag), url.PathEscape(name), sigSuffix), nil
 }
 
 // fetchSignature downloads a base64 Ed25519 signature; (nil, nil) means the

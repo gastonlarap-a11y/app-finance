@@ -37,7 +37,7 @@ async function stage<T>(name: string, fn: () => T | Promise<T>): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    throw new Error(`${name}: ${err instanceof Error ? err.message : String(err)}`)
+    throw new Error(`${name}: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
   }
 }
 
@@ -90,7 +90,7 @@ const api: WorkerApi = {
     // Throws ImportRejected (a Spanish sentence) before OPFS is touched.
     const summary = inspectBackup(sqlite3, bytes)
 
-    const previous = await poolUtil.exportFile(DB_PATH)
+    const previous = poolUtil.exportFile(DB_PATH)
     handle.close()
     try {
       await poolUtil.importDb(DB_PATH, bytes)
@@ -112,6 +112,7 @@ const api: WorkerApi = {
       await poolUtil.importDb(DB_PATH, previous)
       throw new Error(
         `No se pudo importar; tus datos anteriores quedaron intactos (recarga la página): ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err },
       )
     }
   },

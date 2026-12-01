@@ -12,8 +12,8 @@ updates:
         update-types: ['minor', 'patch']
         patterns: ['*']
         exclude-patterns:
-          # Wails v3 is a pinned pre-release: the Go lib, the wails3 CLI and
-          # @wailsio/runtime must move together (see AGENTS.md → Versions).
+          # Wails v3 ships weekly releases: the Go lib, the wails3 CLI and
+          # @wailsio/runtime must move together, by hand (see AGENTS.md → Versions).
           - github.com/wailsapp/wails/v3
     ignore:
       - dependency-name: github.com/wailsapp/wails/v3
@@ -36,11 +36,9 @@ updates:
       # typescript-eslint supports TypeScript < 6.1; TS 7 waits for its 7.1 API.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
-      # eslint-plugin-jsx-a11y peers on ESLint <= 9; ESLint 10 waits for it.
-      - dependency-name: eslint
-        update-types: ['version-update:semver-major']
-      - dependency-name: '@eslint/js'
-        update-types: ['version-update:semver-major']
+      # ESLint 10 runs with eslint-plugin-jsx-a11y 6.10.2 through the
+      # package.json "overrides" entry: the plugin (unreleased since 2024-10)
+      # still peers on ESLint <= 9 but only uses context.report/options/settings.
       # babel-plugin-react-compiler 1.x is built on Babel 7 (@babel/types ^7).
       - dependency-name: '@babel/core'
         update-types: ['version-update:semver-major']

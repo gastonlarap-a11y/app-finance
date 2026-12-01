@@ -37,14 +37,14 @@ invoked from the `OnShutdown` hook when backup-on-close is enabled.
 
 ## 2. ⚠ Wails v3 Status
 
-This project targets **Wails v3** (beta since 2026-08: the desktop API is
-stable, releases are still pre-release nightlies).
+This project targets **Wails v3** (stable since v3.1.0, 2026-11-01; Wails ships
+weekly releases whose minor number advances with time, plus nightlies).
 
-**This project pins Wails to:** `v3.0.0-beta.25`
+**This project pins Wails to:** `v3.1.0`
 The `wails3` CLI **must match** this version (install with
-`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.25`) — different
+`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`) — different
 CLI versions generate different binding models. The npm `@wailsio/runtime` uses
-the same version (`3.0.0-beta.25`). To change the pin: `go get
+the same version, pinned exactly (`3.1.0`). To change the pin: `go get
 github.com/wailsapp/wails/v3@<ver>`, `go mod tidy`, `npm i @wailsio/runtime@<ver>`,
 reinstall the matching CLI, regenerate bindings, then verify with `wails3 doctor`
 and `task check`.
@@ -419,6 +419,9 @@ into a service and start/stop it from `ServiceStartup`/`ServiceShutdown`, then
 enqueue work with `worker.Enqueue(func(ctx) error { ... })`. Bound methods must
 not block the call handler — hand heavy work to the worker and stream results via
 emitted events (`application.Get().Event.Emit`, received with `Events.On` from `@wailsio/runtime`).
+Register every app event with `application.RegisterEvent[T]` (as `updates.EventStateChanged` does):
+the binding generator then exports its name in `frontend/bindings/events`, so the frontend imports
+the constant instead of repeating the string, and Wails checks the emitted payload's type.
 No service needs it today: the mail sync that used it was removed, and the finance methods are fast
 DB calls. A task that panics is recovered into a logged error (`runTask`), so a task reading
 untrusted input cannot kill the app.

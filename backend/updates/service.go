@@ -54,6 +54,11 @@ type engine interface {
 // recorded their outcome, so the UI must not re-read on those.
 const EventStateChanged = "updates:changed"
 
+// Registered as a data-less event: the binding generator exports its name to
+// the frontend (bindings/events), so the two sides cannot drift apart, and
+// Wails rejects an emit that carries data.
+func init() { application.RegisterEvent[application.Void](EventStateChanged) }
+
 // Options wires the service to the app.
 type Options struct {
 	// Emit forwards EventStateChanged to the frontend (main.go passes the Wails
@@ -153,7 +158,7 @@ func newEngine(opts Options, goos string, pub ed25519.PublicKey) (engine, error)
 	}
 	cfg := updater.Config{
 		CurrentVersion: opts.CurrentVersion,
-		Providers:      []updater.Provider{newSignedProvider(gh, nil)},
+		Providers:      []updater.Provider{newSignedProvider(gh, opts.Repository, nil)},
 		PublicKey:      pub,
 	}
 	if goos == "darwin" {
