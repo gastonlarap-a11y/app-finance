@@ -1,7 +1,8 @@
 import { getDefaultStore } from 'jotai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { noticesAtom } from '@/lib/notify'
-import { errorText, onUnhandledRejection } from '@/lib/unhandled'
+import { onUnhandledRejection } from '@/lib/unhandled'
+import { errorText } from '@/lib/useQuery'
 
 const store = getDefaultStore()
 

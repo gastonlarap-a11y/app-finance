@@ -10,8 +10,15 @@ export type QueryState<T> =
 
 type Settled<T> = { key: string } & ({ ok: true; data: T } | { ok: false; error: string })
 
+// errorText turns a rejection reason (an Error, a Wails call error object, a
+// string…) into one readable line.
 export function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
+  if (err instanceof Error) return err.message
+  if (typeof err === 'string') return err
+  if (typeof err === 'object' && err !== null && 'message' in err && typeof err.message === 'string') {
+    return err.message
+  }
+  return String(err)
 }
 
 // useQuery runs `load` whenever `key` changes (encode every input — period,
