@@ -95,7 +95,8 @@ func Connect(ctx context.Context, cfg *config.Config) (*bun.DB, error) {
 		return nil, err
 	}
 	if cfg.LogLevel == "debug" {
-		bdb.AddQueryHook(bundebug.NewQueryHook(bundebug.WithVerbose(true)))
+		// A copy that shares the same *sql.DB, so closing either closes both.
+		bdb = bdb.WithQueryHook(bundebug.NewQueryHook(bundebug.WithVerbose(true)))
 	}
 	return bdb, nil
 }

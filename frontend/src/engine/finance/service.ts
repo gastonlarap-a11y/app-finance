@@ -411,10 +411,11 @@ interface ParsedDate {
 // DD/MM/YYYY. Returns null for anything else (caller builds the AppError).
 function parseDate(s: string): ParsedDate | null {
   const t = s.trim()
-  let y = 0
-  let m = 0
-  let d = 0
-  let iso = ''
+  // Assigned by every branch below (or the function returns), so no defaults.
+  let y: number
+  let m: number
+  let d: number
+  let iso: string
   let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t)
   if (match) {
     ;[y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])]

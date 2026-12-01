@@ -50,19 +50,21 @@ over `npx tsc` and pass `--cache $TMPDIR/npm-cache` to npm (the npm cache is not
 outside the sandbox. `clang: couldn't create cache file …xcrun_db…` lines during cgo builds are
 harmless noise.
 
-## Versions (beta — keep aligned)
+## Versions (keep aligned)
 
-- Go toolchain: language `go 1.27.0` + `toolchain go1.27.2` in `go.mod` — CI's setup-go builds with
+- Go toolchain: language `go 1.27.0` + `toolchain go1.27.4` in `go.mod` — CI's setup-go builds with
   the `toolchain` line; bump it to each security patch (`go get toolchain@go1.27.N`) when govulncheck
   flags the standard library. Node 24 LTS
   (`frontend/.nvmrc`). TypeScript stays on 5.9 until typescript-eslint supports TS 7 (7.1 API).
-- Go library: `github.com/wailsapp/wails/v3 v3.0.0-beta.25` (pinned in `go.mod`; excluded from
-  Dependabot — bump lib, CLI and `@wailsio/runtime` together by hand).
+- Go library: `github.com/wailsapp/wails/v3 v3.1.0` (stable; Wails ships weekly releases. Pinned in
+  `go.mod`, excluded from Dependabot — bump lib, CLI and `@wailsio/runtime` together by hand).
 - `wails3` CLI **must match** the Go library version; reinstall with
-  `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.25` when you change the pin
+  `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0` when you change the pin
   (CI derives it from `go.mod`). Different CLI versions emit different binding models.
-- npm `@wailsio/runtime` shares the version since the beta line: `3.0.0-beta.25`. Run
+- npm `@wailsio/runtime` shares the version, pinned exactly (no `^`): `3.1.0`. Run
   `wails3 doctor` after any toolchain change.
+- ESLint 10 keeps `eslint-plugin-jsx-a11y` 6.10.2 through the `overrides` entry of
+  `frontend/package.json` (the plugin still peers on ESLint ≤ 9).
 
 ## Architecture (repo-wide invariants)
 

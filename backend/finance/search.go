@@ -42,7 +42,7 @@ func (s *FinanceService) SearchExpenses(ctx context.Context, f ExpenseFilter) Ex
 	var expenses []Expense
 	count, err := s.db.NewSelect().Model(&expenses).
 		Apply(expenseFilter(uid, f)).
-		Order("ex.date DESC", "ex.id DESC").Limit(limit).Offset(offset).ScanAndCount(ctx)
+		Order("ex.date DESC", "ex.id DESC").Limit(int64(limit)).Offset(int64(offset)).ScanAndCount(ctx)
 	if err != nil {
 		return ExpenseSearchResult{Error: internalErr(err)}
 	}
@@ -64,7 +64,8 @@ func (s *FinanceService) SearchExpenses(ctx context.Context, f ExpenseFilter) Ex
 	if err != nil {
 		return ExpenseSearchResult{Error: internalErr(err)}
 	}
-	return ExpenseSearchResult{Data: &ExpenseSearch{Items: hits, Count: count, Sum: sum}}
+	// count is bounded by the profile's own expenses, far below int's range.
+	return ExpenseSearchResult{Data: &ExpenseSearch{Items: hits, Count: int(count), Sum: sum}}
 }
 
 // expenseFilter applies f to a query over uid's (live) expenses aliased ex.

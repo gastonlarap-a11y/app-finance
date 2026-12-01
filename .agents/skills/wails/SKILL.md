@@ -11,8 +11,8 @@ description: >
 # Wails Desktop Skill (v3 default · v2 legacy)
 
 > **Sources**: Wails v3 docs — <https://v3.wails.io> · Wails v2 docs — <https://wails.io>
-> **Status (2026-09)**: **v3 is beta** (`v3.0.0-beta.x` since 2026-08, no stable release yet):
-> the desktop API is stable. **v2.x** is the current stable line. This repo pins `v3.0.0-beta.25`
+> **Status (2026-12)**: **v3 is stable** since `v3.1.0` (2026-11-01), with weekly releases whose
+> minor number advances with time (plus `-nightly` pre-releases). This repo pins `v3.1.0`
 > (lib, `wails3` CLI and `@wailsio/runtime` share the version).
 > **This repo's generator (`generador.go`) emits v3 only** — treat v3 as the default;
 > reach for v2 syntax only when explicitly working on a v2 codebase.
@@ -147,6 +147,7 @@ wails3 generate bindings -ts     # + TypeScript type definitions
 | Capability | **v3** | **v2** |
 |---|---|---|
 | Emit event (Go) | `window.EmitEvent("name", data)` | `runtime.EventsEmit(ctx, "name", data)` |
+| Typed event (Go → TS) | `application.RegisterEvent[T]("name")` in `init()` (`application.Void` = no data); bindings emit `bindings/events` name constants | — |
 | Window/dialog/clipboard (JS) | `@wailsio/runtime`: `Window`, `Dialogs`, `Clipboard`, `Screens` | `wailsjs/runtime` |
 | Set title (Go) | window method on `*application.WebviewWindow` | `runtime.WindowSetTitle(ctx, ...)` |
 
@@ -195,7 +196,7 @@ GitHub Actions workflow are in [REFERENCE.md](./REFERENCE.md).
 
 **Rules**
 
-- PIN the Wails version (v3 beta ships nightlies that can still break) — edit `go.mod` and run
+- PIN the Wails version (weekly releases and nightlies can still break bindings) — edit `go.mod` and run
   `go mod tidy`, then `wails3 doctor` to verify the toolchain.
 - RUN `wails3 doctor` after any toolchain/dependency change before reporting a build as working.
 

@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       // The web engine raw-imports the backend's .sql migrations, which live
       // outside the Vite root.
-      ...(isWeb ? { fs: { allow: [path.resolve(__dirname, '..')] } } : {}),
+      ...(isWeb ? { fs: { allow: [path.resolve(import.meta.dirname,'..')] } } : {}),
     },
     plugins: [
       react(),
@@ -137,15 +137,15 @@ export default defineConfig(({ mode }) => {
       alias: [
         ...(isWeb
           ? [
-              { find: '@/services/finance', replacement: path.resolve(__dirname, './src/services/web/finance.ts') },
-              { find: '@/services/users', replacement: path.resolve(__dirname, './src/services/web/users.ts') },
-              { find: '@/services/settings', replacement: path.resolve(__dirname, './src/services/web/settings.ts') },
-              { find: '@/services/diagnostics', replacement: path.resolve(__dirname, './src/services/web/diagnostics.ts') },
-              { find: '@/services/reports', replacement: path.resolve(__dirname, './src/services/web/reports.ts') },
-              { find: '@/services/updates', replacement: path.resolve(__dirname, './src/services/web/updates.ts') },
+              { find: '@/services/finance', replacement: path.resolve(import.meta.dirname,'./src/services/web/finance.ts') },
+              { find: '@/services/users', replacement: path.resolve(import.meta.dirname,'./src/services/web/users.ts') },
+              { find: '@/services/settings', replacement: path.resolve(import.meta.dirname,'./src/services/web/settings.ts') },
+              { find: '@/services/diagnostics', replacement: path.resolve(import.meta.dirname,'./src/services/web/diagnostics.ts') },
+              { find: '@/services/reports', replacement: path.resolve(import.meta.dirname,'./src/services/web/reports.ts') },
+              { find: '@/services/updates', replacement: path.resolve(import.meta.dirname,'./src/services/web/updates.ts') },
             ]
           : []),
-        { find: '@', replacement: path.resolve(__dirname, './src') },
+        { find: '@', replacement: path.resolve(import.meta.dirname,'./src') },
       ],
     },
     define: {

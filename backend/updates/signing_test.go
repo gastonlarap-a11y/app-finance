@@ -13,7 +13,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater"
 )
 
-const assetURL = "https://github.com/owner/repo/releases/download/v0.4.0/app-finance-darwin-universal.zip"
+const (
+	feedRepo = "owner/repo"
+	// assetURL is the artifact's public download URL; its signature is at + ".sig".
+	assetURL = "https://github.com/owner/repo/releases/download/v0.4.0/app-finance-darwin-universal.zip"
+	// apiAssetURL is what Wails v3.1.0's GitHub provider stores as
+	// "github.asset.url": the API URL, which has no ".sig" sibling.
+	apiAssetURL = "https://api.github.com/repos/owner/repo/releases/assets/123"
+)
 
 // fakeFeed stands in for Wails' GitHub provider.
 type fakeFeed struct {
@@ -41,11 +48,11 @@ func respond(status int, body string) roundTrip {
 }
 
 // fromFeed is a release as Wails' GitHub provider returns it: digest from
-// SHA256SUMS.txt, no signature, the download URL in Metadata.
+// SHA256SUMS.txt, no signature, the tag and the API asset URL in Metadata.
 func fromFeed() *updater.Release {
 	rel := verified("0.4.0")
 	rel.Verification.Signature, rel.Verification.SignatureAlgo = nil, ""
-	rel.Metadata = map[string]any{assetURLKey: assetURL}
+	rel.Metadata = map[string]any{releaseTagKey: "v0.4.0", "github.asset.url": apiAssetURL}
 	return rel
 }
 
@@ -69,14 +76,15 @@ func TestSignedProviderAttachesTheSignature(t *testing.T) {
 		fetched = r.URL.String()
 		return respond(http.StatusOK, base64.StdEncoding.EncodeToString(sig)+"\n")(r)
 	})}
-	p := newSignedProvider(&fakeFeed{rel: fromFeed()}, client)
+	p := newSignedProvider(&fakeFeed{rel: fromFeed()}, feedRepo, client)
 
 	rel, err := p.Check(t.Context(), updater.CheckRequest{})
 	if err != nil {
 		t.Fatalf("Check: %v", err)
 	}
+	// Never derived from the API URL in "github.asset.url" (Wails ≥ v3.1.0).
 	if fetched != assetURL+".sig" {
-		t.Fatalf("fetched %q, want the artifact URL + .sig", fetched)
+		t.Fatalf("fetched %q, want the public artifact URL + .sig", fetched)
 	}
 	if rel.Verification.SignatureAlgo != sigAlgo || !ed25519.Verify(testKey.Public().(ed25519.PublicKey), rel.Verification.Digest, rel.Verification.Signature) {
 		t.Fatalf("verification = %+v, want the fetched ed25519 signature", rel.Verification)
@@ -109,15 +117,20 @@ func TestSignedProviderEdgeCases(t *testing.T) {
 		{name: "server error", feed: &fakeFeed{rel: fromFeed()}, transport: respond(http.StatusBadGateway, ""), wantErr: true},
 		{name: "malformed signature", feed: &fakeFeed{rel: fromFeed()}, transport: respond(http.StatusOK, "<html>"), wantErr: true},
 		{name: "truncated signature", feed: &fakeFeed{rel: fromFeed()}, transport: respond(http.StatusOK, base64.StdEncoding.EncodeToString([]byte("short"))), wantErr: true},
-		{name: "artifact URL not https", feed: &fakeFeed{rel: func() *updater.Release {
+		{name: "no release tag", feed: &fakeFeed{rel: func() *updater.Release {
 			rel := fromFeed()
-			rel.Metadata[assetURLKey] = "http://example.com/app.zip"
+			delete(rel.Metadata, releaseTagKey)
+			return rel
+		}()}, transport: noFetch, wantErr: true},
+		{name: "no artifact name", feed: &fakeFeed{rel: func() *updater.Release {
+			rel := fromFeed()
+			rel.Artifact.Filename = ""
 			return rel
 		}()}, transport: noFetch, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := newSignedProvider(tt.feed, &http.Client{Transport: tt.transport})
+			p := newSignedProvider(tt.feed, feedRepo, &http.Client{Transport: tt.transport})
 			rel, err := p.Check(t.Context(), updater.CheckRequest{})
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
@@ -129,6 +142,32 @@ func TestSignedProviderEdgeCases(t *testing.T) {
 				if problem := signatureProblem(rel, testKey.Public().(ed25519.PublicKey)); !strings.Contains(problem, "no está firmada") {
 					t.Fatalf("unsigned release problem = %q", problem)
 				}
+			}
+		})
+	}
+}
+
+func TestSignatureURLEscapesPathSegments(t *testing.T) {
+	p := newSignedProvider(&fakeFeed{}, feedRepo, nil)
+	tests := []struct {
+		name, tag, file, want string
+	}{
+		{name: "plain", tag: "v0.4.0", file: "app.zip",
+			want: "https://github.com/owner/repo/releases/download/v0.4.0/app.zip.sig"},
+		{name: "a tag cannot climb the path", tag: "v1/../../evil", file: "app.zip",
+			want: "https://github.com/owner/repo/releases/download/v1%2F..%2F..%2Fevil/app.zip.sig"},
+		{name: "spaces in the artifact", tag: "v1", file: "App Finance.zip",
+			want: "https://github.com/owner/repo/releases/download/v1/App%20Finance.zip.sig"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rel := &updater.Release{Artifact: updater.Artifact{Filename: tt.file}, Metadata: map[string]any{releaseTagKey: tt.tag}}
+			got, err := p.signatureURL(rel)
+			if err != nil {
+				t.Fatalf("signatureURL: %v", err)
+			}
+			if got != tt.want {
+				t.Fatalf("signatureURL = %q, want %q", got, tt.want)
 			}
 		})
 	}
