@@ -909,6 +909,30 @@ export type YearSummaryResult = Result<YearSummary>
 export type TrashResult = Result<TrashItem[]>
 export type CategoryBudgetsResult = Result<CategoryBudgetView[]>
 export type ForecastResult = Result<ForecastMonth[]>
+
+// A forecast month plus what usually happens on top of the committed
+// (backend/finance/cashflow.go).
+export interface CashFlowMonth extends ForecastMonth {
+  gastoVariable: string // estimated one-off spending still to come that month
+  porCobrar: string // pending receivables expected back that month
+  saldoEstimado: string // saldoProyectado − variable spending + receivables (restarts at a reconciled close)
+}
+
+export interface VariableEstimate {
+  average: string // per month
+  from: string // the months averaged ('' when there is no history)
+  to: string
+  months: number
+}
+
+export interface CashFlow {
+  months: CashFlowMonth[]
+  variable: VariableEstimate
+  porCobrar: string // every pending receivable
+  porCobrarEn: string // the month they count in ('' = outside the horizon)
+}
+
+export type CashFlowResult = Result<CashFlow>
 export type ExpenseSearchResult = Result<ExpenseSearch>
 export type SavingsGoalResult = Result<SavingsGoal>
 export type SavingsContributionResult = Result<SavingsContribution>
@@ -1063,6 +1087,7 @@ export interface FinanceServiceContract {
   MonthlySummary(period: string): Promise<MonthlySummaryResult>
   YearSummary(year: number): Promise<YearSummaryResult>
   CommitmentsForecast(fromPeriod: string, months: number): Promise<ForecastResult>
+  CashFlowForecast(fromPeriod: string, months: number): Promise<CashFlowResult>
 
   SetReconciliation(period: string, amount: string): Promise<ReconciliationResult>
   DeleteReconciliation(period: string): Promise<OpResult>

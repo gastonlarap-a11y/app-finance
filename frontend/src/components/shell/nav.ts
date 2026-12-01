@@ -29,7 +29,7 @@ export const PAGES: Record<MainPage, PageMeta> = {
   proyeccion: {
     label: 'Proyección',
     title: 'Proyección',
-    subtitle: 'Lo ya comprometido: cuotas de compras hechas y gastos fijos activos.',
+    subtitle: 'Lo ya comprometido —cuotas y gastos fijos— y un saldo estimado con tu gasto habitual.',
     icon: TrendingUp,
     period: 'month',
   },
