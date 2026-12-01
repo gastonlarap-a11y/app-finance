@@ -56,6 +56,9 @@ Each rule holds in Go and in the web engine alike (Go⇄TS parity: `AGENTS.md`).
   settles as a refund (`insertRefund`), a foreign-currency purchase keeps its pesos in
   `installment_amount`. None of them adds a monthly flow to `flowsBetween`. In the accounts view
   only, what goes on a card leaves its account in the statement's payment month (`cardpayment.go`).
+- **An expense's note is the user's words** (`expenses.note`, ≤ 500 characters): only
+  `SetExpenseNote` writes it — `UpdateExpense` and the bank merge (`mergeIntoExpense`) list their
+  columns and never touch it; search matches it like the description (`fold`).
 - **Paid cuotas are immutable (invariant)**: `UpdateExpense` never regenerates installments —
   `replanInstallments` adapts them by number (stable ids: statement lines link to them). A pending
   cuota takes a new amount only when the edit changes it (a bank-rounded or hand-set cuota stays) and

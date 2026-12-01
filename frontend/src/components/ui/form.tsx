@@ -6,6 +6,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { formatThousands, parseThousands } from '@/lib/format'
@@ -53,6 +54,19 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   const a11y = useFieldA11y()
   return <input className={className ?? inputCls} {...a11y} {...rest} />
+}
+
+// Textarea: a multi-line Input (same ring and focus, auto height from `rows`).
+export function Textarea({ className, rows = 2, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const a11y = useFieldA11y()
+  return (
+    <textarea
+      rows={rows}
+      className={className ?? `${inputCls.replace('h-10', 'min-h-10')} resize-y py-2 leading-snug`}
+      {...a11y}
+      {...rest}
+    />
+  )
 }
 
 // Select with the native dropdown chrome stripped (appearance-none) and a custom

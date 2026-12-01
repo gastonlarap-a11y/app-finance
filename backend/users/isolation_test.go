@@ -290,6 +290,7 @@ func TestCrossUserWritesAndReads(t *testing.T) {
 			return finance.OpResult{Error: fin.ConfirmImportItemAsRefund(ctx, creditID, expense.Data.ID, period, "1").Error}
 		}},
 		{"SetExpenseTags", func() finance.OpResult { return fin.SetExpenseTags(ctx, expense.Data.ID, []string{"x"}) }},
+		{"SetExpenseNote", func() finance.OpResult { return fin.SetExpenseNote(ctx, expense.Data.ID, "x") }},
 		{"RenameTag", func() finance.OpResult { return fin.RenameTag(ctx, tags[0].ID, "x") }},
 		{"DeleteTag", func() finance.OpResult { return fin.DeleteTag(ctx, tags[0].ID) }},
 		{"SetCategoryLook", func() finance.OpResult { return fin.SetCategoryLook(ctx, cat.Data.ID, "tag", "blue") }},
