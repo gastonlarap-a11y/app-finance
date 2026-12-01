@@ -49,6 +49,13 @@ export function remoteService<T extends object>(service: 'finance' | 'users'): T
   })
 }
 
+// whenEngineReady resolves once the engine has started (SQLite, storage,
+// migrations, active profile) and rejects with the reason it could not — a
+// failed stage, or a worker that did not load at all.
+export function whenEngineReady(): Promise<void> {
+  return call((api) => api.whenReady())
+}
+
 export function exportDbBytes(): Promise<Uint8Array> {
   const device = deviceId()
   return call((api) => api.exportDb(device))

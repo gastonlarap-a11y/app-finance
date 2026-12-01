@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 )
 
 const DefaultDriveFolder = "App Finance Backups"
@@ -38,20 +39,42 @@ type Prefs struct {
 	LastDueReminder string `json:"lastDueReminder"`
 }
 
-// DeviceID returns this computer's sync id, creating it on first use.
+// mu serializes every read-modify-write of the prefs file: bound calls
+// (SwitchUser, the Settings view) and background work (the backup runner, the
+// due-date reminder) update different fields concurrently, and without it the
+// last save would drop the others' changes. Plain reads need no lock: save
+// replaces the file with an atomic rename, so Load never sees a torn write.
+var mu sync.Mutex
+
+// DeviceID returns this computer's sync id, creating it on first use. The
+// check and the creation happen under one lock, so two callers racing on a
+// fresh install cannot mint different ids.
 func DeviceID(appName string) string {
 	if id := Load(appName).DeviceID; id != "" {
 		return id
 	}
+	var id string
+	if err := UpdateErr(appName, func(p *Prefs) {
+		if p.DeviceID == "" {
+			p.DeviceID = newDeviceID()
+		}
+		id = p.DeviceID
+	}); err != nil {
+		// The id still names this run; the next start mints another, which the
+		// sync vector treats as a new device.
+		slog.Warn("prefs: no se pudo guardar el id de dispositivo", "err", err)
+	}
+	return id
+}
+
+func newDeviceID() string {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		// crypto/rand does not fail on supported platforms; a fixed id would
 		// only merge this computer with another that also failed.
 		slog.Warn("prefs: id de dispositivo sin aleatoriedad", "err", err)
 	}
-	id := "escritorio-" + hex.EncodeToString(b)
-	Update(appName, func(p *Prefs) { p.DeviceID = id })
-	return id
+	return "escritorio-" + hex.EncodeToString(b)
 }
 
 func defaults() Prefs {
@@ -101,9 +124,10 @@ func Load(appName string) Prefs {
 	return p
 }
 
-// Save writes prefs (0600) to the app-support dir. It writes a temp file and
+// save writes prefs (0600) to the app-support dir. It writes a temp file and
 // renames it over the old one, so a crash mid-write never leaves a torn file.
-func Save(appName string, p Prefs) error {
+// Unexported: every write goes through UpdateErr, which holds mu.
+func save(appName string, p Prefs) error {
 	if err := os.MkdirAll(Dir(appName), 0o755); err != nil {
 		return fmt.Errorf("prefs: crear carpeta: %w", err)
 	}
@@ -132,13 +156,21 @@ func Save(appName string, p Prefs) error {
 	return nil
 }
 
-// Update loads the prefs, applies fn and saves them. Failures are logged rather
-// than returned: callers use it after the real operation already succeeded, where
-// losing a remembered preference must not turn success into an error.
-func Update(appName string, fn func(*Prefs)) {
+// UpdateErr loads the prefs, applies fn and saves them, all under mu, and
+// returns the save error — for callers whose operation IS the preference.
+func UpdateErr(appName string, fn func(*Prefs)) error {
+	mu.Lock()
+	defer mu.Unlock()
 	p := Load(appName)
 	fn(&p)
-	if err := Save(appName, p); err != nil {
+	return save(appName, p)
+}
+
+// Update is UpdateErr with failures logged rather than returned: callers use it
+// after the real operation already succeeded, where losing a remembered
+// preference must not turn success into an error.
+func Update(appName string, fn func(*Prefs)) {
+	if err := UpdateErr(appName, fn); err != nil {
 		slog.Warn("prefs: no se pudo guardar", "err", err)
 	}
 }

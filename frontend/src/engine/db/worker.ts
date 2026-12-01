@@ -16,6 +16,10 @@ export type { ImportSummary } from '@/engine/db/importCheck'
 export const DB_PATH = '/app-finance.sqlite3'
 
 export interface WorkerApi {
+  // whenReady settles with the engine's startup: it rejects with the stage that
+  // failed (SQLite, storage, migrations, profile — see stage()), so main.tsx
+  // can replace the app with that reason instead of showing empty screens.
+  whenReady(): Promise<void>
   call(service: 'finance' | 'users', method: string, args: unknown[]): Promise<unknown>
   // exportDb records this device's pending changes in the sync vector (the
   // file may reach the desktop), then returns the database file.
@@ -60,6 +64,10 @@ const ready = (async () => {
 })()
 
 const api: WorkerApi = {
+  async whenReady() {
+    await ready
+  },
+
   async call(service, method, args) {
     const { services } = await ready
     // Dispatch by name: the client-side Proxy is typed by the service
