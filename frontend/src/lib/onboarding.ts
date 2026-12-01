@@ -63,7 +63,8 @@ export function onboardingSteps(f: OnboardingFacts, web: boolean): OnboardingSte
       optional: false,
       actions: [
         { kind: 'quick-add', label: 'Agregar gasto' },
-        { kind: 'route', route: { page: 'importar', tab: 'estados' }, label: 'Importar estado de cuenta' },
+        // The uploader lives in the Bandeja; Estados only lists what was imported.
+        { kind: 'route', route: { page: 'importar', tab: 'bandeja' }, label: 'Importar estado de cuenta' },
       ],
     },
     {

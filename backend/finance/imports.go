@@ -30,7 +30,9 @@ const (
 
 // sourceFamily groups sources that describe the same movement independently:
 // an email alert and a statement line (PDF or CSV) are two sightings of one
-// purchase, two lines of the same statement never are.
+// purchase, two lines of the same statement never are. Email items are legacy
+// (the mail sync was removed in v0.10.0), but pending ones still reconcile
+// with a statement imported now.
 func sourceFamily(source string) string {
 	if source == ImportSourceEmail {
 		return "email"
@@ -44,9 +46,9 @@ func sourceFamily(source string) string {
 // candidates already staged (same external key) are skipped, and a candidate
 // matching a movement from the other source family (same amount, currency and
 // compatible card within reconcileWindowDays) is stored as conciliado so the
-// purchase is never reviewed twice. It is shared by the bound StageImport
-// (statements parsed in the frontend) and the desktop mail sync, which passes
-// its own transaction so the inbox and its sync watermark commit together.
+// purchase is never reviewed twice. The bound StageImport (statements parsed
+// in the frontend) calls it; it takes a bun.IDB so a caller can run it inside
+// its own transaction.
 func StageCandidates(ctx context.Context, db bun.IDB, uid int64, batch ImportBatch) (StageSummary, error) {
 	items, aerr := validateBatch(uid, batch)
 	if aerr != nil {

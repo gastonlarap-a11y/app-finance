@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CONFIG_SECTIONS, formatHash, parseHash, type Route } from './route'
+import { CONFIG_SECTIONS, formatHash, isPeriodRoute, parseHash, withPeriod, withoutPeriod, type Route } from './route'
 
 describe('parseHash', () => {
   it.each([
@@ -57,5 +57,35 @@ describe('formatHash', () => {
     expect(formatHash({ page: 'importar', tab: 'bandeja' })).toBe('#/importar')
     expect(formatHash({ page: 'config', section: 'tarjetas' })).toBe('#/config/tarjetas')
     expect(formatHash({ page: 'buscar', q: 'café' })).toBe('#/buscar?q=caf%C3%A9')
+  })
+})
+
+describe('month screens carry their month in the URL', () => {
+  it.each<[string, Route]>([
+    ['#/resumen?mes=2026-03', { page: 'resumen', mes: '2026-03' }],
+    ['#/anio?mes=2025-12', { page: 'anio', mes: '2025-12' }],
+    ['#/proyeccion?mes=2026-01', { page: 'proyeccion', mes: '2026-01' }],
+    ['#/fijos?mes=2026-11', { page: 'fijos', mes: '2026-11' }],
+  ])('%s round-trips', (hash, route) => {
+    expect(parseHash(hash, false)).toEqual(route)
+    expect(formatHash(route)).toBe(hash)
+  })
+
+  it.each(['2026-13', '2026-00', '1999-12', '2100-01', '2026-3', 'marzo', ''])('ignores an invalid month (%s)', (mes) => {
+    expect(parseHash(`#/resumen?mes=${mes}`, false)).toEqual({ page: 'resumen' })
+  })
+
+  it('screens without a month ignore ?mes=', () => {
+    expect(parseHash('#/ahorro?mes=2026-03', false)).toEqual({ page: 'ahorro' })
+  })
+
+  it('withPeriod / withoutPeriod touch month screens only', () => {
+    expect(withPeriod({ page: 'resumen' }, '2026-05')).toEqual({ page: 'resumen', mes: '2026-05' })
+    expect(withoutPeriod({ page: 'fijos', mes: '2026-05' })).toEqual({ page: 'fijos' })
+    const search: Route = { page: 'buscar', q: 'uber' }
+    expect(withPeriod(search, '2026-05')).toBe(search)
+    expect(withoutPeriod(search)).toBe(search)
+    expect(isPeriodRoute({ page: 'anio' })).toBe(true)
+    expect(isPeriodRoute({ page: 'config', section: null })).toBe(false)
   })
 })

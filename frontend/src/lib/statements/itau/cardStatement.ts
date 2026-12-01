@@ -3,10 +3,11 @@
 // CMF's standard format (see cmfCardStatement.ts). Any standard statement
 // without another issuer's marks is read as Itaú's, the first one supported.
 import { cmfCardStatementParser } from '@/lib/statements/cmfCardStatement'
+import { STATEMENT_FORMATS } from '@/lib/statements/formats'
 
 export const itauCardStatement = cmfCardStatementParser({
   issuer: 'itau',
-  label: 'Estado de cuenta tarjeta de crédito Itaú',
+  label: STATEMENT_FORMATS.itauCard.label,
   matches: () => true,
   packedCells: false,
 })

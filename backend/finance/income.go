@@ -8,8 +8,8 @@ import (
 	"github.com/gastonlarap-a11y/app-finance/backend/shared/types"
 )
 
-// Income is an extra income / bono for a given month. The recurring base salary
-// lives in Settings, not here.
+// Income is an extra income / bono for a given month. The salary lives apart:
+// period_salaries (confirmed) and salary_plans (the base), read through salaryByMonth.
 type Income struct {
 	bun.BaseModel `bun:"table:incomes,alias:i"`
 

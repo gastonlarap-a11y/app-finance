@@ -30,11 +30,6 @@ type IncomeResult struct {
 	Error *shared.AppError `json:"error,omitempty"`
 }
 
-type SettingsResult struct {
-	Data  *Settings        `json:"data,omitempty"`
-	Error *shared.AppError `json:"error,omitempty"`
-}
-
 type SalaryResult struct {
 	Data  *PeriodSalary    `json:"data,omitempty"`
 	Error *shared.AppError `json:"error,omitempty"`

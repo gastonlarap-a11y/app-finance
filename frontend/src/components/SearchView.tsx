@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSetAtom } from 'jotai'
-import { FinanceService, KIND_UNICO, type ExpenseFilter } from '@/services/finance'
+import { FinanceService, KIND_UNICO } from '@/services/finance'
+import { fetchSearch, type SearchCriteria } from '@/lib/search'
 import { periodAtom } from '@/atoms/finance'
 import { navigate } from '@/lib/useRoute'
 import { useInvalidate, useVersion } from '@/atoms/refresh'
@@ -27,7 +28,6 @@ import {
 import { ExportButton } from './ExportButton'
 
 const PAGE = 50
-const MAX_RESULTS = 200 // backend cap per request
 const DEBOUNCE_MS = 250
 
 // useDebounced returns `value` once it has stopped changing for `ms`.
@@ -61,21 +61,18 @@ export function SearchView({ initialText = '' }: { initialText?: string }) {
     return { categories: cats.map((c) => c.name), looks: categoryLooks(cats), cards, tags: tags.map((t) => t.name) }
   })
 
-  const filter: ExpenseFilter = {
+  const criteria: SearchCriteria = {
     text: debouncedText,
     category,
     tag,
     cardId: cardId === '' ? null : Number(cardId),
     fromPeriod,
     toPeriod,
-    limit,
-    offset: 0,
   }
-  const results = useQuery(`${JSON.stringify(filter)}:${version}`, async () => {
-    const res = await FinanceService.SearchExpenses(filter)
-    if (res.error || !res.data) throw new Error(res.error?.message ?? 'búsqueda vacía')
-    return res.data
-  })
+  // `limit` rows are shown; past the backend's per-request cap they come in pages.
+  const results = useQuery(`${JSON.stringify(criteria)}:${limit}:${version}`, () =>
+    fetchSearch((f) => FinanceService.SearchExpenses(f), criteria, limit),
+  )
 
   // Any filter change starts again from the first page.
   function changeFilter<T>(set: (v: T) => void) {
@@ -178,7 +175,13 @@ export function SearchView({ initialText = '' }: { initialText?: string }) {
       ) : (
         <Section
           title={`${data.count} ${data.count === 1 ? 'gasto' : 'gastos'} · total ${formatCLP(data.sum)}`}
-          action={<ExportButton build={() => searchTable(data.items)} basename={exportBasename('busqueda', todayISO())} />}
+          action={
+            <ExportButton
+              // Every match, not only the rows loaded on screen.
+              build={async () => searchTable((await fetchSearch((f) => FinanceService.SearchExpenses(f), criteria, Infinity)).items)}
+              basename={exportBasename('busqueda', todayISO())}
+            />
+          }
         >
           <div className={`@container ${tbl.wrap} transition-opacity ${stale ? 'opacity-60' : ''}`} aria-busy={stale} aria-live="polite">
             <table className={tbl.table}>
@@ -253,13 +256,9 @@ export function SearchView({ initialText = '' }: { initialText?: string }) {
               <span>
                 Mostrando {data.items.length} de {data.count}
               </span>
-              {limit < MAX_RESULTS ? (
-                <Button variant="secondary" size="sm" onClick={() => setLimit((l) => Math.min(MAX_RESULTS, l + PAGE))} loading={stale}>
-                  Cargar más
-                </Button>
-              ) : (
-                <span>· Refina la búsqueda para ver el resto.</span>
-              )}
+              <Button variant="secondary" size="sm" onClick={() => setLimit((l) => l + PAGE)} loading={stale}>
+                Cargar más
+              </Button>
             </div>
           )}
         </Section>

@@ -10,7 +10,7 @@ import (
 
 // Where an import item was detected.
 const (
-	ImportSourceEmail      = "email"       // correo de alerta de compra
+	ImportSourceEmail      = "email"       // correo de alerta de compra (legado: el mail sync se quitó en v0.10.0)
 	ImportSourcePDFAccount = "pdf_account" // cartola de cuenta corriente
 	ImportSourceCSV        = "csv"         // cartola exportada a CSV por cualquier banco (columnas mapeadas por el usuario)
 	ImportSourcePDFCard    = "pdf_card"    // estado de cuenta de tarjeta de crédito

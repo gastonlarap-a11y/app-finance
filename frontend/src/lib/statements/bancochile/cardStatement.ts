@@ -5,10 +5,11 @@
 // in one text run ("12.345 $", "060787654321 ZAPATERIA").
 import { cmfCardStatementParser } from '@/lib/statements/cmfCardStatement'
 import { norm } from '@/lib/statements/cardFields'
+import { STATEMENT_FORMATS } from '@/lib/statements/formats'
 
 export const bancoChileCardStatement = cmfCardStatementParser({
   issuer: 'bancochile',
-  label: 'Estado de cuenta tarjeta de crédito Banco de Chile',
+  label: STATEMENT_FORMATS.bancoChileCard.label,
   matches(text) {
     const t = norm(text)
     return t.includes('DOLARES-PREMIO') || t.includes('TOTAL TRANSACCIONES EN UNA CUOTA')

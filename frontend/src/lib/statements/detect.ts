@@ -20,6 +20,12 @@ const PARSERS: readonly StatementParser[] = [
   cmrCardStatement,
 ]
 
+// supportedLabels lists every registered parser's label (statements.test.ts
+// checks it matches lib/statements/formats.ts, which the import screen shows).
+export function supportedLabels(): string[] {
+  return PARSERS.map((p) => p.label)
+}
+
 // format is the parser's label, shown to the user.
 export type DetectedStatement = ParsedStatement & { format: string }
 

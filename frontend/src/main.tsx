@@ -5,6 +5,7 @@ import '@fontsource-variable/inter/wght.css'
 import '@/index.css'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { FatalScreen } from '@/components/FatalScreen'
+import { startPeriodSync } from '@/lib/periodUrl'
 import { startThemeSync } from '@/lib/theme'
 import { startUnhandledReporting } from '@/lib/unhandled'
 import { errorText } from '@/lib/useQuery'
@@ -46,6 +47,7 @@ function renderFatal(root: ReactDOM.Root, screen: React.ReactNode) {
 async function start(root: ReactDOM.Root) {
   startThemeSync()
   startRouteMemory()
+  startPeriodSync()
   // A rejection no handler caught (a failed save, a background call) becomes a
   // toast plus a log line, and the app keeps running. Only a failure to start
   // replaces it (below, and the catch around start()).

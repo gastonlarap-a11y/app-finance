@@ -127,16 +127,6 @@ func (s *FinanceService) restore(ctx context.Context, model any, id int64, notFo
 	return OpResult{Error: requireOne(res, err, notFoundMsg)}
 }
 
-// ---------- settings ----------
-
-func (s *FinanceService) GetSettings(ctx context.Context) SettingsResult {
-	st := new(Settings)
-	if err := s.db.NewSelect().Model(st).Where("id = 1").Scan(ctx); err != nil {
-		return SettingsResult{Error: internalErr(err)}
-	}
-	return SettingsResult{Data: st}
-}
-
 // ---------- salary (per month) ----------
 
 // GetSalary returns a month's salary: the confirmed one, else the base salary

@@ -112,11 +112,15 @@ export function CardsView() {
   )
 }
 
+// A new card's billing (cutoff) day until the user sets theirs; the statements'
+// real cutoff windows take over once imported (cardCutoff).
+const DEFAULT_BILLING_DAY = 24
+
 function CardForm({ card, onClose, onSaved }: { card: Card | null; onClose: () => void; onSaved: () => void }) {
   const editing = !!card
   const [name, setName] = useState(card?.name ?? '')
   const [limit, setLimit] = useState(card?.creditLimit ?? '')
-  const [billingDay, setBillingDay] = useState(String(card?.billingDay ?? 24))
+  const [billingDay, setBillingDay] = useState(String(card?.billingDay ?? DEFAULT_BILLING_DAY))
   const [lastDigits, setLastDigits] = useState(card?.lastDigits ?? '')
   const [paymentDay, setPaymentDay] = useState(card?.paymentDay != null ? String(card.paymentDay) : '')
   const accounts = useAccounts()

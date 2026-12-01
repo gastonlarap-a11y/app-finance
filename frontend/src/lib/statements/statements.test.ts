@@ -4,8 +4,24 @@ import { groupRows, rowText, type TextRun } from '@/lib/statements/layout'
 import { isClAmount, parseClAmount, parseClDate, parseClMoney, parseClPercent, parseClShortDate } from '@/lib/statements/amounts'
 import { hintFor } from '@/lib/statements/itau/accountStatement'
 import { moneyCells, monthNumber } from '@/lib/statements/cardFields'
-import { parseStatement } from '@/lib/statements/detect'
+import { parseStatement, supportedLabels } from '@/lib/statements/detect'
+import { STATEMENT_FORMATS, pdfFormatsSummary } from '@/lib/statements/formats'
 import { StatementFormatError } from '@/lib/statements/types'
+
+describe('formatos admitidos', () => {
+  it('cada parser registrado está en la lista que ve el usuario, y al revés', () => {
+    const listed = Object.values(STATEMENT_FORMATS).map((f) => f.label)
+    expect(new Set(supportedLabels())).toEqual(new Set(listed))
+    expect(supportedLabels()).toHaveLength(listed.length)
+  })
+
+  it('el texto de ayuda nombra a cada emisor', () => {
+    const summary = pdfFormatsSummary()
+    expect(summary).toBe(
+      'cartola Itaú, o estado de cuenta de tarjeta Banco de Chile, Itaú, Cencosud Scotiabank o CMR Falabella',
+    )
+  })
+})
 
 // Anonymized runs of a real Itaú cartola (names, account/operation numbers
 // replaced; amounts doubled so the daily balances still add up). Pages: USD

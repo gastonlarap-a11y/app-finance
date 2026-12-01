@@ -220,11 +220,6 @@ export interface BaseSalary {
 
 export type BaseSalaryResult = Result<BaseSalary>
 
-export interface Settings {
-  id: number
-  defaultBillingDay: number
-}
-
 export interface FixedExpense {
   id: number
   userId: number
@@ -546,7 +541,10 @@ export interface TagView extends Tag {
 
 // ---------- import inbox ----------
 
-export type ImportSource = 'email' | 'pdf_account' | 'pdf_card'
+// 'email' is legacy and read-only: the bank-alert mail sync (v0.3–v0.9) staged
+// it; old items still carry it and still reconcile with statement lines, but
+// nothing produces new ones.
+export type ImportSource = 'email' | 'pdf_account' | 'pdf_card' | 'csv'
 export type ImportStatus = 'pendiente' | 'confirmado' | 'descartado' | 'conciliado'
 // '' = no hint; card_payment warns before counting card purchases twice.
 export type ImportHint = '' | 'card_payment' | 'transfer'
@@ -902,7 +900,6 @@ export type CategoryResult = Result<Category>
 export type MerchantResult = Result<Merchant>
 export type IncomeResult = Result<Income>
 export type ExpenseResult = Result<Expense>
-export type SettingsResult = Result<Settings>
 export type SalaryResult = Result<PeriodSalary>
 export type FixedExpenseResult = Result<FixedExpense>
 export type MonthlySummaryResult = Result<MonthlySummary>
@@ -937,7 +934,6 @@ export type UserResult = Result<User>
 // ---------- bound service surfaces ----------
 
 export interface FinanceServiceContract {
-  GetSettings(): Promise<SettingsResult>
   GetSalary(period: string): Promise<SalaryResult>
   SetSalary(period: string, amount: string): Promise<SalaryResult>
   DeleteSalary(period: string): Promise<OpResult>
