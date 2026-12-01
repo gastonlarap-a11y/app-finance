@@ -80,8 +80,6 @@ export type {
   SavingsContribution,
   SavingsGoal,
   SavingsGoalView,
-  Settings,
-  SettingsResult,
   SpendingTrend,
   StageResult,
   StageSummary,

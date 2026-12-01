@@ -81,12 +81,19 @@ func (s *UsersService) RenameUser(ctx context.Context, id int64, name string) Us
 	if name == "" {
 		return UserResult{Error: shared.NewError(shared.ErrValidation, "el nombre es obligatorio")}
 	}
+	// bun's soft-delete filter keeps a trashed profile out of the UPDATE.
 	res, err := s.db.NewUpdate().Model((*User)(nil)).
 		Set("name = ?", name).Where("id = ?", id).Exec(ctx)
 	if err := requireOne(res, err, "usuario no encontrado"); err != nil {
 		return UserResult{Error: err}
 	}
-	return UserResult{Data: &User{ID: id, Name: name}}
+	// Re-read the row, like the web engine: the caller gets the whole profile
+	// (createdAt included), not just the two fields it sent.
+	u := new(User)
+	if err := s.db.NewSelect().Model(u).Where("id = ?", id).Scan(ctx); err != nil {
+		return UserResult{Error: shared.NewError(shared.ErrInternal, err.Error())}
+	}
+	return UserResult{Data: u}
 }
 
 // setActive updates the in-memory session and persists the choice to prefs

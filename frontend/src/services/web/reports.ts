@@ -12,8 +12,9 @@ export async function saveTable(table: ExportTable, basename: string): Promise<E
   const blob = new Blob([toCsv(table)], { type: 'text/csv;charset=utf-8' })
   const handOff = await shareOrDownload(blob, filename)
   if (handOff === 'canceled') return { status: 'canceled' }
-  // The CSV is built synchronously, so the tap is normally still live; if
-  // Safari refused anyway, a download link is the fallback.
+  // Tables are built at once or after a few fast engine reads (Buscar's full
+  // export), so the tap is normally still live; if Safari refused anyway, a
+  // download link is the fallback.
   if (handOff === 'needs-tap') download(blob, filename)
   return { status: 'saved', where: filename }
 }

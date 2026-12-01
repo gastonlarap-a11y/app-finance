@@ -43,6 +43,9 @@ describe('onboardingSteps', () => {
   it('the first-expense step offers both paths', () => {
     const gasto = onboardingSteps(fresh, false).find((s) => s.id === 'gasto')
     expect(gasto?.actions.map((a) => a.kind)).toEqual(['quick-add', 'route'])
+    // The uploader lives in the Bandeja, not in Estados (a list of imported statements).
+    const importAction = gasto?.actions.find((a) => a.kind === 'route')
+    expect(importAction).toMatchObject({ route: { page: 'importar', tab: 'bandeja' } })
   })
 
   it('remembers the dismissal per profile', () => {

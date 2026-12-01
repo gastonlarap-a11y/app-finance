@@ -30,6 +30,7 @@ import {
   sumOf,
   summarize,
 } from '@/lib/statements/cardFields'
+import { STATEMENT_FORMATS } from '@/lib/statements/formats'
 import { StatementFormatError, type ParsedStatement, type StatementParser } from '@/lib/statements/types'
 
 type Section = 'operaciones' | 'voluntario' | 'cargo'
@@ -194,7 +195,7 @@ function readStatement(rows: readonly Row[], warnings: string[]): CardStatementI
 }
 
 export const cmrCardStatement: StatementParser = {
-  label: 'Estado de cuenta tarjeta CMR Falabella',
+  label: STATEMENT_FORMATS.cmrCard.label,
 
   matches(text) {
     const t = norm(text)

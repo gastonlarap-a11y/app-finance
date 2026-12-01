@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { IS_WEB } from '@/lib/platform'
-import { HOME, formatHash, parseHash, type Route } from '@/lib/route'
+import { HOME, formatHash, parseHash, withoutPeriod, type Route } from '@/lib/route'
 
 // The current route lives in location.hash (see lib/route.ts). Components read
 // it with useRoute() and change it with navigate() or <Link>; nothing copies it
@@ -34,6 +34,8 @@ export function navigate(route: Route, { replace = false }: { replace?: boolean 
 
 // startRouteMemory reopens the last screen when the app starts without a hash
 // (the PWA's start_url, the desktop window) and remembers each one visited.
+// A new launch opens on the current month, so the remembered screen's month
+// is dropped (a reload keeps the hash, month included).
 // Call once at startup, before the first render.
 export function startRouteMemory(): void {
   if (window.location.hash === '' || window.location.hash === '#') {
@@ -43,7 +45,7 @@ export function startRouteMemory(): void {
     } catch {
       // Storage blocked: start on the home screen.
     }
-    history.replaceState(null, '', formatHash(saved ? parseHash(saved, IS_WEB) : HOME))
+    history.replaceState(null, '', formatHash(saved ? withoutPeriod(parseHash(saved, IS_WEB)) : HOME))
   }
   window.addEventListener('hashchange', () => {
     try {

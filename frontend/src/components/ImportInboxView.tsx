@@ -8,7 +8,7 @@ import {
   type ImportItemView,
   type OpResult,
 } from '@/services/finance'
-import type { ImportStatus } from '@/services/contract'
+import type { ImportSource, ImportStatus } from '@/services/contract'
 import { useInvalidate, useVersion } from '@/atoms/refresh'
 import type { ImportTab } from '@/lib/route'
 import { navigate } from '@/lib/useRoute'
@@ -55,12 +55,17 @@ const EMPTY_TEXT: Record<ImportStatus, string> = {
   descartado: 'No hay movimientos descartados.',
 }
 
-const SOURCE_LABEL: Record<string, string> = {
-  email: 'Correo',
+// Every source has a label (the compiler checks it against ImportSource).
+const SOURCE_LABEL: Record<ImportSource, string> = {
+  email: 'Correo', // legacy items from the removed mail sync (still shown, never produced)
   pdf_account: 'Cartola',
   pdf_card: 'Estado de cuenta TC',
   csv: 'Cartola CSV',
 }
+
+// Go serializes the source as a plain string; an unknown one shows as is.
+const isImportSource = (s: string): s is ImportSource => Object.hasOwn(SOURCE_LABEL, s)
+const sourceLabel = (s: string): string => (isImportSource(s) ? SOURCE_LABEL[s] : s)
 
 const isCredit = (it: ImportItemView) => it.kind === 'abono'
 
@@ -375,7 +380,7 @@ function ImportRow({
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
           <span className="mr-1">{formatDate(it.date)}</span>
-          <Badge>{SOURCE_LABEL[it.source] ?? it.source}</Badge>
+          <Badge>{sourceLabel(it.source)}</Badge>
           {cardLabel && (
             <Badge>
               {cardDot && <ColorDot color={cardDot} />}
@@ -412,7 +417,7 @@ function ImportRow({
         )}
         {it.status === 'conciliado' && it.matchedSource !== '' && (
           <div className="text-xs text-fg-muted">
-            Mismo movimiento que {SOURCE_LABEL[it.matchedSource]?.toLowerCase() ?? it.matchedSource} del {formatDate(it.matchedDate)}
+            Mismo movimiento que {sourceLabel(it.matchedSource).toLowerCase()} del {formatDate(it.matchedDate)}
           </div>
         )}
         {it.duplicateExpenseId != null && (
@@ -447,7 +452,7 @@ function ImportRow({
               </Button>
             }
           >
-            ¿Es el mismo movimiento que ya importaste desde {SOURCE_LABEL[it.duplicateItemSource]?.toLowerCase() ?? it.duplicateItemSource}{' '}
+            ¿Es el mismo movimiento que ya importaste desde {sourceLabel(it.duplicateItemSource).toLowerCase()}{' '}
             («{it.duplicateItemDescription}», {ITEM_STATUS_LABEL[it.duplicateItemStatus] ?? it.duplicateItemStatus})?
           </Suggestion>
         )}

@@ -53,7 +53,15 @@ export function useProfileActions() {
     else invalidate('profiles')
   }
 
-  return { switchTo, create, remove }
+  // rename changes a profile's name; nothing else depends on it, so only the
+  // profile list (sidebar switcher, Perfiles) refetches.
+  async function rename(id: number, name: string): Promise<boolean> {
+    if (failed(await UsersService.RenameUser(id, name))) return false
+    invalidate('profiles')
+    return true
+  }
+
+  return { switchTo, create, remove, rename }
 }
 
 // initial is the avatar letter of a profile name.

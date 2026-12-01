@@ -4,7 +4,7 @@ import { Plus, Settings } from 'lucide-react'
 import { paletteOpenAtom, periodAtom, quickAddAtom, sidebarCollapsedAtom } from '@/atoms/finance'
 import { shiftPeriod } from '@/lib/format'
 import { IS_APPLE, IS_WEB } from '@/lib/platform'
-import { formatHash, type Route } from '@/lib/route'
+import { formatHash, withoutPeriod, type Route } from '@/lib/route'
 import { isTyping, resolveShortcut } from '@/lib/shortcuts'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useSwipePeriod } from '@/lib/useSwipePeriod'
@@ -83,7 +83,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const setPeriod = useSetAtom(periodAtom)
   useAppShortcuts(meta.period)
-  useFocusOnNavigate(formatHash(route))
+  // Keyed without the month: turning it (←/→, a swipe) rewrites ?mes= but is
+  // not a navigation, so focus and scroll stay where they are.
+  useFocusOnNavigate(formatHash(withoutPeriod(route)))
   // On month/year screens a sideways swipe turns the period, like ←/→.
   const swipe = useSwipePeriod((step) => setPeriod((p) => shiftPeriod(p, step * (meta.period === 'year' ? 12 : 1))))
 

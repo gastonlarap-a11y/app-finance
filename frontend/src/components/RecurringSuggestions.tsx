@@ -5,23 +5,30 @@ import { failed } from '@/lib/result'
 import { notify } from '@/lib/notify'
 import { useQuery } from '@/lib/useQuery'
 import { formatCLP, monthLabel, periodLabel } from '@/lib/format'
+import { dismissSuggestion, loadDismissed, suggestionKey } from '@/lib/recurring'
+import { useProfiles } from './shell/profiles'
 import { Repeat } from 'lucide-react'
 import { Button, Section } from './ui'
 
-function keyOf(s: RecurringSuggestion): string {
-  return `${s.merchant}|${s.description}`
-}
+const keyOf = (s: RecurringSuggestion): string => suggestionKey(s)
 
 // RecurringSuggestions lists one-off charges that keep repeating every month and
 // converts one into a fixed expense starting the month after its last charge
-// (so nothing is counted twice).
+// (so nothing is counted twice). «Ignorar» is remembered per profile.
 export function RecurringSuggestions({ period }: { period: string }) {
   const version = useVersion('ledger')
   const invalidate = useInvalidate()
-  // Dismissed only for this session: the detector is cheap and the user may
-  // change their mind next time.
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
+  const { active } = useProfiles()
+  // This session's dismissals, on top of the stored ones (also covers blocked storage).
+  const [dismissedNow, setDismissedNow] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState<string | null>(null)
+  const stored = active ? loadDismissed(active.id) : new Set<string>()
+  const dismissed = (key: string) => stored.has(key) || dismissedNow.has(key)
+
+  function dismiss(s: RecurringSuggestion) {
+    if (active) dismissSuggestion(active.id, keyOf(s))
+    setDismissedNow((d) => new Set(d).add(keyOf(s)))
+  }
 
   const query = useQuery(`${period}:${version}`, async () => {
     const res = await FinanceService.DetectRecurring(period)
@@ -29,7 +36,7 @@ export function RecurringSuggestions({ period }: { period: string }) {
     return res.data ?? []
   })
 
-  const visible = (query.data ?? []).filter((s) => !dismissed.has(keyOf(s)))
+  const visible = (query.data ?? []).filter((s) => !dismissed(keyOf(s)))
   if (visible.length === 0) return null
 
   async function convert(s: RecurringSuggestion) {
@@ -69,7 +76,7 @@ export function RecurringSuggestions({ period }: { period: string }) {
               <Button size="sm" onClick={() => void convert(s)} loading={busy === keyOf(s)} disabled={busy !== null}>
                 Hacer fijo
               </Button>
-              <Button variant="quiet" size="sm" onClick={() => setDismissed((d) => new Set(d).add(keyOf(s)))}>
+              <Button variant="quiet" size="sm" onClick={() => dismiss(s)}>
                 Ignorar
               </Button>
             </div>

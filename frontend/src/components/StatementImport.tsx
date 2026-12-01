@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { FinanceService, type CardStatementImport, type StageSummary } from '@/services/finance'
 import type { DetectedStatement } from '@/lib/statements/detect'
+import { pdfFormatsSummary } from '@/lib/statements/formats'
 import { FileUp, X } from 'lucide-react'
 import { errorText } from '@/lib/useQuery'
 import { Button, Callout, IconButton } from './ui'
@@ -144,8 +145,8 @@ export function StatementImport({ onImported }: { onImported: () => void }) {
           {busy ? 'Leyendo archivo…' : 'Importar cartola (PDF o CSV)'}
         </Button>
         <span className="text-xs text-fg-subtle">
-          PDF: cartola o estado de cuenta de tarjeta Itaú. CSV: la cartola exportada por cualquier banco (eliges qué columna
-          es cada dato). Reimportar el mismo archivo no duplica movimientos.
+          PDF: {pdfFormatsSummary()}. CSV: la cartola exportada por cualquier banco (eliges qué columna es cada dato).
+          Reimportar el mismo archivo no duplica movimientos.
         </span>
       </div>
 

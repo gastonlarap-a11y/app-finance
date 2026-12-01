@@ -34,7 +34,10 @@ paths:
 - **Navigation**: screens are routes in the URL hash; link them with `<Link to={route}>` /
   `navigate(route)` (`lib/route.ts`, `lib/useRoute.ts`), never with an atom nor "la pestaña X" in
   copy. Month-dependent data belongs in the month views; what is configured once, in
-  Configuración. Keyboard shortcuts go through `lib/shortcuts.ts` (`ARCHITECTURE.md` §22). A new Configuración section = a
+  Configuración. Month screens (`PERIOD_PAGES`) carry the month as `?mes=YYYY-MM`: read and
+  set it only through `periodAtom` — `lib/periodUrl.ts` keeps it and the URL in step (replace, no
+  history per month), and a new launch opens the current month.
+  Keyboard shortcuts go through `lib/shortcuts.ts` (`ARCHITECTURE.md` §22). A new Configuración section = a
   `ConfigSection` in `lib/route.ts` + its entry in `components/config/sections.tsx`. Each screen's
   title comes from `components/shell/nav.ts` (the shell renders the `PageHeader`).
 - **Tests**: interactive behavior (focus, keyboard, dialogs, popovers) in `*.dom.test.tsx`

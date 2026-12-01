@@ -21,7 +21,6 @@ import type {
   SavingsContribution,
   Tag,
   SavingsGoal,
-  Settings,
 } from '@/services/contract'
 import {
   asNullableNumber,
@@ -41,7 +40,7 @@ export const SourceFijo = 'fijo'
 export const SourceReembolso = 'reembolso' // a refund: negative movimiento
 
 // Import inbox (mirror backend/finance/importitem.go constants).
-export const ImportSourceEmail = 'email'
+export const ImportSourceEmail = 'email' // legacy: the desktop mail sync (removed in v0.10.0); old items still reconcile
 export const ImportSourcePDFAccount = 'pdf_account'
 export const ImportSourcePDFCard = 'pdf_card'
 export const ImportSourceCSV = 'csv' // a cartola exported to CSV by any bank (lib/statements/csv.ts)
@@ -384,12 +383,6 @@ export function rowToInstallment(r: SqlRow): Installment {
 }
 
 
-export function rowToSettings(r: SqlRow): Settings {
-  return {
-    id: asNumber(r.id),
-    defaultBillingDay: asNumber(r.default_billing_day),
-  }
-}
 
 export function rowToFixedExpense(r: SqlRow): FixedExpense {
   return {

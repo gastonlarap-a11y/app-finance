@@ -24,15 +24,20 @@ export const DESKTOP_ONLY_SECTIONS: ReadonlySet<ConfigSection> = new Set(['actua
 
 export type ImportTab = 'bandeja' | 'estados'
 
+// Screens whose content depends on the selected month (the period navigator in
+// their header): their URL carries it, #/resumen?mes=2026-03, so a reload, a
+// pasted link or back/forward reopens that month (lib/periodUrl.ts).
+export const PERIOD_PAGES = ['resumen', 'anio', 'proyeccion', 'fijos'] as const
+export type PeriodPage = (typeof PERIOD_PAGES)[number]
+
 export type Route =
-  | { page: 'resumen' }
+  | { page: PeriodPage; mes?: string } // mes: YYYY-MM; absent = whatever month is selected
   | { page: 'importar'; tab: ImportTab }
   | { page: 'buscar'; q: string }
-  | { page: 'anio' }
-  | { page: 'proyeccion' }
-  | { page: 'fijos' }
   | { page: 'ahorro' }
   | { page: 'config'; section: ConfigSection | null }
+
+export type PeriodRoute = Extract<Route, { page: PeriodPage }>
 
 export type Page = Route['page']
 
@@ -40,6 +45,24 @@ export const HOME: Route = { page: 'resumen' }
 
 function isConfigSection(s: string | undefined): s is ConfigSection {
   return (CONFIG_SECTIONS as readonly string[]).includes(s ?? '')
+}
+
+export function isPeriodRoute(route: Route): route is PeriodRoute {
+  return (PERIOD_PAGES as readonly string[]).includes(route.page)
+}
+
+// A valid ?mes= value: YYYY-MM within the app's years (2000–2099, like the
+// backend's minYear/maxYear). Anything else is ignored.
+const MES = /^20\d{2}-(0[1-9]|1[0-2])$/
+
+// withPeriod / withoutPeriod set or drop the month of a month screen's route;
+// other routes come back unchanged.
+export function withPeriod(route: Route, mes: string): Route {
+  return isPeriodRoute(route) ? { page: route.page, mes } : route
+}
+
+export function withoutPeriod(route: Route): Route {
+  return isPeriodRoute(route) ? { page: route.page } : route
 }
 
 // parseHash reads a location hash. Anything unknown lands on the home screen;
@@ -55,8 +78,11 @@ export function parseHash(hash: string, isWeb: boolean): Route {
     case 'anio':
     case 'proyeccion':
     case 'fijos':
+    case 'resumen': {
+      const mes = new URLSearchParams(query).get('mes') ?? ''
+      return MES.test(mes) ? { page, mes } : { page }
+    }
     case 'ahorro':
-    case 'resumen':
       return { page }
     case 'config': {
       if (!isConfigSection(sub) || (isWeb && DESKTOP_ONLY_SECTIONS.has(sub))) return { page: 'config', section: null }
@@ -75,7 +101,9 @@ export function formatHash(route: Route): string {
       return route.q === '' ? '#/buscar' : `#/buscar?${new URLSearchParams({ q: route.q }).toString()}`
     case 'config':
       return route.section ? `#/config/${route.section}` : '#/config'
+    case 'ahorro':
+      return '#/ahorro'
     default:
-      return `#/${route.page}`
+      return route.mes ? `#/${route.page}?${new URLSearchParams({ mes: route.mes }).toString()}` : `#/${route.page}`
   }
 }

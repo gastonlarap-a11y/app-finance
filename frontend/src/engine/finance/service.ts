@@ -71,7 +71,6 @@ import type {
   SavingsContributionResult,
   SavingsGoalResult,
   SavingsGoalView,
-  SettingsResult,
   SpendingTrend,
   SpendingTrendResult,
   StageResult,
@@ -190,7 +189,6 @@ import {
   rowToTransfer,
   rowToSavingsContribution,
   rowToSavingsGoal,
-  rowToSettings,
   type FixedExpenseAmountRow,
 } from '@/engine/finance/models'
 import { asNumber, asString, type SqlDb, type SqlRow, type SqlValue } from '@/engine/db/types'
@@ -3468,14 +3466,6 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
   // ---------- bound surface ----------
 
   const service: FinanceServiceContract = {
-    // ---------- settings ----------
-
-    async GetSettings(): Promise<SettingsResult> {
-      const row = db.query('SELECT * FROM settings WHERE id = 1')[0]
-      if (!row) return { error: newError(ErrNotFound, 'configuración no encontrada') }
-      return { data: rowToSettings(row) }
-    },
-
     // ---------- salary (per month) ----------
 
     // GetSalary mirrors Go: the confirmed salary, else the expected base one, else zero.

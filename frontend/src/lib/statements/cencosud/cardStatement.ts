@@ -31,6 +31,7 @@ import {
   summarize,
 } from '@/lib/statements/cardFields'
 import { shiftPeriod } from '@/lib/format'
+import { STATEMENT_FORMATS } from '@/lib/statements/formats'
 import { StatementFormatError, type ParsedStatement, type StatementParser } from '@/lib/statements/types'
 
 type Section = 'operaciones' | 'voluntario' | 'cargo' | 'diferida'
@@ -218,7 +219,7 @@ function readStatement(rows: readonly Row[], warnings: string[]): CardStatementI
 }
 
 export const cencosudCardStatement: StatementParser = {
-  label: 'Estado de cuenta tarjeta Cencosud Scotiabank',
+  label: STATEMENT_FORMATS.cencosudCard.label,
 
   matches(text) {
     const t = norm(text)

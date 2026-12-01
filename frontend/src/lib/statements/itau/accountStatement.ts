@@ -6,6 +6,7 @@ import Decimal from 'decimal.js'
 import type { ImportCandidate } from '@/services/contract'
 import { groupRows, nearestAnchor, rowText, type Anchor, type Row, type TextRun } from '@/lib/statements/layout'
 import { isClDate, parseClAmount, parseClDate } from '@/lib/statements/amounts'
+import { STATEMENT_FORMATS } from '@/lib/statements/formats'
 import { StatementFormatError, type ParsedStatement, type StatementParser } from '@/lib/statements/types'
 
 const TITLE_ACCOUNT = 'ESTADO DE CUENTA PERSONAL'
@@ -169,7 +170,7 @@ function toCandidate(page: AccountPage, mv: Movement, cargo: string): ImportCand
 }
 
 export const itauAccountStatement: StatementParser = {
-  label: 'Cartola Itaú (cuenta corriente)',
+  label: STATEMENT_FORMATS.itauAccount.label,
 
   // The bank's name is only in the logo (an image), so the format is recognized
   // by its title and the labels of its movements table.
