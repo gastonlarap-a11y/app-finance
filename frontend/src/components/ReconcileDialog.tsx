@@ -4,7 +4,7 @@ import { failed } from '@/lib/result'
 import { useQuery } from '@/lib/useQuery'
 import { compare, isNegative, isZero, subtract, withSign } from '@/lib/money'
 import { formatCLP, periodLabel, shiftPeriod } from '@/lib/format'
-import { Button, Field, Modal, MoneyInput } from './ui'
+import { Button, ConfirmAction, Field, Modal, MoneyInput } from './ui'
 
 // Both entry points record the same thing — the real balance at the close of a
 // month (see backend/finance/reconciliation.go):
@@ -109,9 +109,8 @@ export function ReconcileDialog({ mode, summary, onClose, onSaved }: Props) {
         </dl>
         <div className="flex flex-wrap justify-between gap-2">
           {recorded !== null ? (
-            <Button variant="quiet" onClick={remove} disabled={busy}>
-              Quitar
-            </Button>
+            // The real closing balance the user typed is deleted for good.
+            <ConfirmAction label="Quitar" question="¿Borrar para siempre?" confirmLabel="Borrar" onConfirm={remove} />
           ) : (
             <span />
           )}

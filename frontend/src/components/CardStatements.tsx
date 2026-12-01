@@ -120,7 +120,13 @@ export function CardStatementsSection() {
                 <Button variant="secondary" size="sm" icon={Eye} onClick={() => setOpen(st.id)}>
                   Ver detalle
                 </Button>
-                <ConfirmAction label={`Eliminar el estado ${statementTitle(st)} de ${periodLabel(st.period)}`} iconOnly onConfirm={() => remove(st.id)} />
+                <ConfirmAction
+                  label={`Eliminar el estado ${statementTitle(st)} de ${periodLabel(st.period)}`}
+                  iconOnly
+                  question="¿Borrar para siempre?"
+                  confirmLabel="Borrar"
+                  onConfirm={() => remove(st.id)}
+                />
               </div>
             </li>
           ))}

@@ -8,7 +8,7 @@ import { failed } from '@/lib/result'
 import { useQuery } from '@/lib/useQuery'
 import { isZero } from '@/lib/money'
 import { formatCLP, periodLabel } from '@/lib/format'
-import { Badge, Button, Callout, Field, IconButton, Modal, MoneyInput, Section, inputCls } from './ui'
+import { Badge, Button, Callout, ConfirmAction, Field, Modal, MoneyInput, Section, inputCls } from './ui'
 import { useAccounts } from './Accounts'
 
 export function IncomePanel() {
@@ -202,7 +202,14 @@ export function IncomePanel() {
                       </select>
                     )}
                     <span className="tabular-nums text-positive-fg">{formatCLP(x.amount)}</span>
-                    <IconButton label={`Eliminar ${x.description}`} icon={X} tone="danger" size="sm" onClick={() => void removeExtra(x.id)} />
+                    <ConfirmAction
+                      label={`Eliminar ${x.description}`}
+                      icon={X}
+                      iconOnly
+                      question="¿Enviar a la papelera?"
+                      confirmLabel="Eliminar"
+                      onConfirm={() => removeExtra(x.id)}
+                    />
                   </span>
                 </li>
               ))}

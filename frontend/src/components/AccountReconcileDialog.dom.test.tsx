@@ -82,6 +82,10 @@ describe('account reconciliation from the Resumen panel', () => {
     await page.getByRole('button', { name: 'Acciones de la cuenta Itaú' }).click()
     await page.getByRole('menuitem', { name: /Editar conciliación/ }).click()
     await page.getByRole('button', { name: 'Quitar conciliación' }).click()
+    // The real balance is deleted for good: nothing happens until confirmed.
+    await expect.element(page.getByText('¿Borrar para siempre?')).toBeVisible()
+    expect(state.deleted).toEqual([])
+    await page.getByRole('button', { name: 'Borrar', exact: true }).click()
     await expect.poll(() => state.deleted).toEqual([[3, '2026-08']])
   })
 

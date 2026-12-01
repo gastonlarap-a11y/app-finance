@@ -106,7 +106,13 @@ export function ReceivablesPanel({ period }: { period: string }) {
               <Button size="sm" onClick={() => void settle(r.id)}>
                 Cobrado en {periodLabel(period)}
               </Button>
-              <ConfirmAction label={`Quitar la deuda de ${r.person}`} iconOnly question="¿Quitar?" confirmLabel="Quitar" onConfirm={() => remove(r.id)} />
+              <ConfirmAction
+                label={`Quitar la deuda de ${r.person}`}
+                iconOnly
+                question="¿Borrar para siempre?"
+                confirmLabel="Borrar"
+                onConfirm={() => remove(r.id)}
+              />
             </div>
           </li>
         ))}

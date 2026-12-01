@@ -41,6 +41,7 @@ const goal = (accountId: number | null): SavingsGoalView => ({
 const state = vi.hoisted(() => ({
   goals: [] as SavingsGoalView[],
   linked: [] as unknown[][],
+  deletedContributions: [] as number[],
 }))
 
 vi.mock('@/services/finance', () => ({
@@ -53,12 +54,32 @@ vi.mock('@/services/finance', () => ({
       state.linked.push(args)
       return Promise.resolve({})
     },
+    DeleteSavingsContribution: (id: number) => {
+      state.deletedContributions.push(id)
+      return Promise.resolve({})
+    },
   },
 }))
 
 beforeEach(() => {
   state.goals = []
   state.linked = []
+  state.deletedContributions = []
+})
+
+describe('deleting a contribution', () => {
+  it('is permanent, so it asks first', async () => {
+    state.goals = [
+      { ...goal(null), saved: '100000', contributions: [{ id: 31, userId: 1, goalId: 9, period: '2026-10', amount: '100000', createdAt: '' }] },
+    ]
+    await render(<SavingsView />)
+    await page.getByText('1 movimiento').click() // opens the <details>
+    await page.getByRole('button', { name: 'Eliminar aporte de Octubre de 2026' }).click()
+    await expect.element(page.getByText('¿Borrar para siempre?')).toBeVisible()
+    expect(state.deletedContributions).toEqual([])
+    await page.getByRole('button', { name: 'Borrar', exact: true }).click()
+    await expect.poll(() => state.deletedContributions).toEqual([31])
+  })
 })
 
 describe('a goal that follows a savings account', () => {
