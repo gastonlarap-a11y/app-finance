@@ -27,6 +27,7 @@ type Expense struct {
 	Category        string    `bun:"category,notnull" json:"category"`
 	Merchant        string    `bun:"merchant,notnull" json:"merchant"`
 	BankDescription string    `bun:"bank_description,notnull" json:"bankDescription"` // the bank's descriptor once merged with a bank movement ("" = none)
+	Note            string    `bun:"note,notnull" json:"note"`                        // the user's free text (SetExpenseNote); "" = none
 	// A purchase in another currency keeps its pesos in InstallmentAmount (what
 	// every total uses) plus the original: currency, total and the rate used.
 	Currency          string        `bun:"currency,notnull" json:"currency"`              // "CLP" unless SetExpenseCurrency says otherwise

@@ -387,6 +387,7 @@ const MAX_INSTALLMENTS = 120
 
 const defaultSearchLimit = 50
 const maxSearchLimit = 200
+const maxNoteLen = 500 // characters, like backend/finance/note.go
 const maxForecastMonths = 36
 
 export interface ActiveSession {
@@ -2751,6 +2752,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         refundId: null,
         description: fe.description,
         bankDescription: '',
+        note: '',
       currency: '',
       originalAmount: '',
         category: fe.category,
@@ -2965,6 +2967,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       refundId: r.id,
       description: r.description,
       bankDescription: '',
+      note: '',
       currency: '',
       originalAmount: '',
       category: r.category,
@@ -4556,6 +4559,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           refundId: null,
           description: '',
           bankDescription: '',
+          note: '',
       currency: '',
       originalAmount: '',
           category: '',
@@ -4581,6 +4585,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           mv.expenseId = ex.id
           mv.description = ex.description
           mv.bankDescription = ex.bankDescription
+          mv.note = ex.note
           if (ex.currency !== '' && ex.currency !== 'CLP') {
             mv.currency = ex.currency
             mv.originalAmount = ex.originalAmount
@@ -5149,10 +5154,10 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         // Words ignore case and accents (fold, engine/db/fold.ts); a reference is digits.
         where.push(
           `(fold(description) LIKE fold(?) ESCAPE '\\' OR fold(merchant) LIKE fold(?) ESCAPE '\\'` +
-            ` OR fold(bank_description) LIKE fold(?) ESCAPE '\\'` +
+            ` OR fold(bank_description) LIKE fold(?) ESCAPE '\\' OR fold(note) LIKE fold(?) ESCAPE '\\'` +
             ` OR id IN (SELECT expense_id FROM (${refs}) WHERE reference LIKE ? ESCAPE '\\'))`,
         )
-        params.push(pattern, pattern, pattern, uid(), uid(), uid(), pattern)
+        params.push(pattern, pattern, pattern, pattern, uid(), uid(), uid(), pattern)
       }
       const category = f.category.trim()
       if (category === uncategorized) {
@@ -5223,6 +5228,20 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         }
       })
       return { data: { items, count, sum: sum.toString() } }
+    },
+
+    // ---------- note (mirror backend/finance/note.go) ----------
+
+    async SetExpenseNote(expenseID: number, note: string): Promise<OpResult> {
+      const clean = note.trim()
+      const length = [...clean].length // characters (code points), like Go's runes
+      if (length > maxNoteLen) {
+        return { error: newError(ErrValidation, `la nota supera los ${maxNoteLen} caracteres (tiene ${length})`) }
+      }
+      // deleted_at: a trashed expense is frozen (bun's soft-delete filter in Go).
+      db.exec('UPDATE expenses SET note = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [clean, expenseID, uid()])
+      if (db.changes() === 0) return { error: newError(ErrNotFound, 'gasto no encontrado') }
+      return {}
     },
 
     // ---------- tags (mirror backend/finance/tag.go) ----------

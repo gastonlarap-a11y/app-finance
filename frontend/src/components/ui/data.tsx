@@ -1,4 +1,5 @@
 // Small display pieces for finance data shared by several views.
+import { StickyNote } from 'lucide-react'
 
 // Bar is a display-only progress bar; `fill` is a 0..1 proportion (see
 // lib/money ratio, which computes it from decimal strings).
@@ -33,6 +34,18 @@ export function BankDescription({ text }: { text: string }) {
   return (
     <span className="block max-w-[260px] truncate font-mono text-[11px] text-fg-subtle" title={`En el banco: ${text}`}>
       Banco: {text}
+    </span>
+  )
+}
+
+// ExpenseNote shows the user's note under an expense's row (two lines at most;
+// the whole note is in the edit form).
+export function ExpenseNote({ text }: { text: string }) {
+  if (text === '') return null
+  return (
+    <span className="mt-0.5 flex max-w-[320px] items-start gap-1 text-xs text-fg-muted">
+      <StickyNote aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+      <span className="line-clamp-2">{text}</span>
     </span>
   )
 }

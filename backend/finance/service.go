@@ -1462,6 +1462,7 @@ func (s *FinanceService) monthlySummary(ctx context.Context, uid int64, period s
 			mv.ExpenseID = ex.ID
 			mv.Description = ex.Description
 			mv.BankDescription = ex.BankDescription
+			mv.Note = ex.Note
 			if ex.Currency != "" && ex.Currency != CurrencyCLP {
 				mv.Currency, mv.OriginalAmount = ex.Currency, ex.OriginalAmount
 			}

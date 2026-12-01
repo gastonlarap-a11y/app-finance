@@ -16,6 +16,7 @@ function hit(id: number): ExpenseHit {
       category: 'Comida',
       merchant: '',
       bankDescription: '',
+      note: '',
       currency: 'CLP',
       originalAmount: '',
       fxRate: '',

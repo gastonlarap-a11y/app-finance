@@ -25,6 +25,7 @@ export function monthTable(s: MonthlySummary): ExportTable {
       { title: 'Estado', kind: 'text' },
       { title: 'Monto', kind: 'money' },
       { title: 'Código banco', kind: 'text' },
+      { title: 'Nota', kind: 'text' },
     ],
     rows: s.movimientos.map((m) => [
       m.date ? m.date.slice(0, 10) : '',
@@ -36,6 +37,7 @@ export function monthTable(s: MonthlySummary): ExportTable {
       m.status,
       m.amount,
       m.references.join(', '),
+      m.note,
     ]),
   }
 }
@@ -75,6 +77,7 @@ export function searchTable(items: ExpenseHit[]): ExportTable {
       { title: 'Hasta', kind: 'text' },
       { title: 'Etiquetas', kind: 'text' },
       { title: 'Código banco', kind: 'text' },
+      { title: 'Nota', kind: 'text' },
     ],
     rows: items.map((h) => [
       h.expense.date.slice(0, 10),
@@ -90,6 +93,7 @@ export function searchTable(items: ExpenseHit[]): ExportTable {
       h.lastPeriod,
       h.tags.join(', '),
       h.references.join(', '),
+      h.expense.note,
     ]),
   }
 }

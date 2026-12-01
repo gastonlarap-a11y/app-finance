@@ -44,6 +44,7 @@ import {
   Bar,
   Button,
   Callout,
+  ExpenseNote,
   ColorDot,
   ConfirmAction,
   ConfirmDialog,
@@ -518,6 +519,7 @@ function MovementRow({
           <LookIcon look={look} size="sm" />
           <div className="min-w-0">
             <span className="line-clamp-2 max-w-[16rem] font-medium text-fg">{m.description}</span>
+            <ExpenseNote text={m.note} />
             <BankDescription text={m.bankDescription} />
             <CuotaProgress m={m} />
             {m.currency !== '' && <span className="block text-[11px] text-fg-subtle">{formatAmount(m.originalAmount, m.currency)} en total</span>}

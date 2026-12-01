@@ -175,6 +175,7 @@ export interface Expense {
   category: string
   merchant: string
   bankDescription: string // the bank's descriptor once merged with a bank movement ('' = none)
+  note: string // the user's free text (SetExpenseNote); '' = none
   // A purchase in another currency: its pesos stay in installmentAmount (what
   // every total uses) plus the original total and the rate used.
   currency: string // 'CLP' unless bought in another currency
@@ -275,6 +276,7 @@ export interface Movimiento {
   refundId: number | null // set only for refunds (negative amount)
   description: string
   bankDescription: string // the bank's descriptor of a cuota's expense once merged ('' otherwise)
+  note: string // a cuota's expense note ('' otherwise)
   currency: string // a cuota's expense bought in another currency; '' for pesos
   originalAmount: string // that purchase's total in `currency`; '' for pesos
   category: string
@@ -1078,6 +1080,7 @@ export interface FinanceServiceContract {
   SearchExpenses(filter: ExpenseFilter): Promise<ExpenseSearchResult>
 
   SetExpenseTags(expenseID: number, names: string[]): Promise<OpResult>
+  SetExpenseNote(expenseID: number, note: string): Promise<OpResult>
   ListTags(): Promise<TagView[]>
   RenameTag(id: number, name: string): Promise<OpResult>
   DeleteTag(id: number): Promise<OpResult>
