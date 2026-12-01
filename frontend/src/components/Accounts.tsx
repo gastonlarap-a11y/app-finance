@@ -232,7 +232,13 @@ function AccountsSection({ period }: { period: string }) {
                   <Button variant="secondary" size="sm" icon={Pencil} onClick={() => setEditing(a)}>
                     Editar
                   </Button>
-                  <ConfirmAction label={`Eliminar la cuenta ${a.name}`} iconOnly onConfirm={() => remove(a.id)} />
+                  <ConfirmAction
+                    label={`Eliminar la cuenta ${a.name}`}
+                    iconOnly
+                    question="¿Borrar para siempre?"
+                    confirmLabel="Borrar"
+                    onConfirm={() => remove(a.id)}
+                  />
                 </div>
               </li>
             ))}

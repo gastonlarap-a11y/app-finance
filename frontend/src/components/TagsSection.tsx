@@ -49,7 +49,7 @@ export function TagsSection() {
                 <ConfirmAction
                   label={`Eliminar la etiqueta ${t.name}`}
                   iconOnly
-                  question="¿Quitarla de todos sus gastos?"
+                  question="¿Quitarla de todos sus gastos para siempre?"
                   confirmLabel="Quitar"
                   onConfirm={() => remove(t.id)}
                 />

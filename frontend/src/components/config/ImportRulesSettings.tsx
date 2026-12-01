@@ -40,7 +40,13 @@ export function ImportRulesSettings() {
                   → {r.merchant || 'sin comercio'} · {r.category || 'Sin categoría'}
                 </span>
               </div>
-              <ConfirmAction label={`Olvidar la regla «${r.pattern}»`} iconOnly question="¿Olvidar?" confirmLabel="Olvidar" onConfirm={() => forget(r.id)} />
+              <ConfirmAction
+                label={`Olvidar la regla «${r.pattern}»`}
+                iconOnly
+                question="¿Olvidarla para siempre?"
+                confirmLabel="Olvidar"
+                onConfirm={() => forget(r.id)}
+              />
             </li>
           ))}
         </ul>

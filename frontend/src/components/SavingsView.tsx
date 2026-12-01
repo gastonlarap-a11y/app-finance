@@ -13,10 +13,10 @@ import {
   Bar,
   Button,
   Callout,
+  ConfirmAction,
   ConfirmDialog,
   EmptyState,
   Field,
-  IconButton,
   IconPicker,
   LookIcon,
   Menu,
@@ -183,12 +183,14 @@ export function SavingsView() {
                               <span className={`tabular-nums ${isNegative(c.amount) ? 'text-caution-fg' : 'text-positive-fg'}`}>
                                 {formatCLP(c.amount)}
                               </span>
-                              <IconButton
+                              {/* A contribution is deleted for good (it never reaches the Papelera). */}
+                              <ConfirmAction
                                 label={`Eliminar ${isNegative(c.amount) ? 'retiro' : 'aporte'} de ${periodLabel(c.period)}`}
                                 icon={X}
-                                tone="danger"
-                                size="sm"
-                                onClick={() => void removeContribution(c.id)}
+                                iconOnly
+                                question="¿Borrar para siempre?"
+                                confirmLabel="Borrar"
+                                onConfirm={() => removeContribution(c.id)}
                               />
                             </span>
                           </li>

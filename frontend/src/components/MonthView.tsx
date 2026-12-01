@@ -591,8 +591,8 @@ function MovementRow({
           <ConfirmAction
             label={`Quitar el reembolso de ${m.description}`}
             iconOnly
-            question="¿Quitar?"
-            confirmLabel="Quitar"
+            question="¿Borrar para siempre?"
+            confirmLabel="Borrar"
             onConfirm={() => onRemoveRefund(m.refundId!)} // refundId checked non-null just above
           />
         ) : (

@@ -3,7 +3,7 @@ import { FinanceService, type AccountView } from '@/services/finance'
 import { failed } from '@/lib/result'
 import { compare, isNegative, subtract, withSign } from '@/lib/money'
 import { formatCLP, periodLabel } from '@/lib/format'
-import { Button, Field, Modal, MoneyInput } from './ui'
+import { Button, ConfirmAction, Field, Modal, MoneyInput } from './ui'
 
 type Props = {
   account: AccountView // at the close of `period`
@@ -85,9 +85,8 @@ export function AccountReconcileDialog({ account, period, onClose, onSaved }: Pr
         </dl>
         <div className="flex flex-wrap justify-between gap-2">
           {recorded !== null ? (
-            <Button variant="quiet" onClick={remove} disabled={busy}>
-              Quitar conciliación
-            </Button>
+            // The real balance the user typed is deleted for good.
+            <ConfirmAction label="Quitar conciliación" question="¿Borrar para siempre?" confirmLabel="Borrar" onConfirm={remove} />
           ) : (
             <span />
           )}

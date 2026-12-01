@@ -140,8 +140,8 @@ export function TransfersSection({ period }: { period: string }) {
           }}
           onClose={() => setEditing(null)}
         >
-          Se quita de todos los meses que cubría ({transferSpan(editing.transfer)}). Para dejar de repetirla sin tocar los meses
-          pasados, usa «Terminar».
+          Se quita de todos los meses que cubría ({transferSpan(editing.transfer)}). No pasa por la Papelera: no se puede
+          deshacer. Para dejar de repetirla sin tocar los meses pasados, usa «Terminar».
         </ConfirmDialog>
       )}
     </Section>
