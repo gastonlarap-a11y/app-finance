@@ -6,6 +6,7 @@ import type {
   ExpenseHit,
   ExportTable,
   MonthlySummary,
+  NetWorthMonth,
   YearSummary,
 } from '@/services/contract'
 import { monthLabel, periodLabel } from '@/lib/format'
@@ -55,6 +56,32 @@ export function yearTable(y: YearSummary): ExportTable {
       ...y.months.map((m) => [monthLabel(m.period), m.ingresos, m.gastos, m.ahorro, m.balance, m.saldo]),
       ['Total', y.totalIngresos, y.totalGastos, y.totalAhorro, y.totalBalance, ''],
     ],
+  }
+}
+
+export function netWorthTable(months: NetWorthMonth[], year: number): ExportTable {
+  return {
+    sheet: `Patrimonio ${year}`,
+    columns: [
+      { title: 'Mes', kind: 'text' },
+      { title: 'Cuentas', kind: 'money' },
+      { title: 'En metas', kind: 'money' },
+      { title: 'Tarjetas por pagar', kind: 'money' },
+      { title: 'Cuotas por facturar', kind: 'money' },
+      { title: 'Te deben', kind: 'money' },
+      { title: 'Patrimonio', kind: 'money' },
+      { title: 'Conciliado', kind: 'text' },
+    ],
+    rows: months.map((m) => [
+      monthLabel(m.period),
+      m.cuentas,
+      m.enMetas,
+      m.deudaTarjetas,
+      m.cuotasPorFacturar,
+      m.porCobrar,
+      m.patrimonio,
+      m.conciliado ? 'Sí' : 'No',
+    ]),
   }
 }
 

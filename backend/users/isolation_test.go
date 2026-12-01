@@ -409,6 +409,9 @@ func TestCrossUserWritesAndReads(t *testing.T) {
 	if r := fin.ListAccounts(ctx, period); r.Error != nil || len(r.Data.Accounts) != 0 {
 		t.Fatalf("Camila ListAccounts = %+v, want none", r)
 	}
+	if r := fin.NetWorthHistory(ctx, "2026-01", "2026-01"); r.Error != nil || len(r.Data) != 0 {
+		t.Fatalf("Camila NetWorthHistory = %+v, want none of Gastón's accounts", r)
+	}
 	if r := fin.UpcomingDues(ctx, period+"-05", 10); r.Error != nil || len(r.Data) != 0 {
 		t.Fatalf("Camila UpcomingDues = %+v, want none", r)
 	}
