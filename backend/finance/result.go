@@ -83,6 +83,9 @@ type Movimiento struct {
 	// with a bank movement ("" otherwise).
 	BankDescription string `json:"bankDescription"`
 	Note            string `json:"note"` // a cuota's expense note ("" otherwise)
+	// Splits: the amount's share per category when the expense is split
+	// between categories (SetExpenseSplits); empty otherwise.
+	Splits []CategoryTotal `json:"splits"`
 	// Currency/OriginalAmount: a cuota's expense bought in another currency
 	// (its total there); "" for pesos.
 	Currency       string        `json:"currency"`

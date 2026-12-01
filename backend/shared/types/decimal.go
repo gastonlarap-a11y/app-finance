@@ -49,6 +49,12 @@ func (d Decimal) DivRound(n int64) Decimal {
 // amount in UF converted to CLP, which has no cents).
 func (d Decimal) MulRound(o Decimal) Decimal { return Decimal{d.Decimal.Mul(o.Decimal).Round(0)} }
 
+// MulDivRound returns d × num / den rounded half away from zero to a whole unit:
+// d's proportional share for a weight num out of den (den must not be zero).
+func (d Decimal) MulDivRound(num, den Decimal) Decimal {
+	return Decimal{d.Decimal.Mul(num.Decimal).Div(den.Decimal).Round(0)}
+}
+
 // Abs returns |d|.
 func (d Decimal) Abs() Decimal { return Decimal{d.Decimal.Abs()} }
 

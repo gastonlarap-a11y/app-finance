@@ -292,6 +292,9 @@ export interface Movimiento {
   description: string
   bankDescription: string // the bank's descriptor of a cuota's expense once merged ('' otherwise)
   note: string // a cuota's expense note ('' otherwise)
+  // The amount's share per category when the expense is split between
+  // categories (SetExpenseSplits); [] otherwise.
+  splits: CategoryTotal[]
   currency: string // a cuota's expense bought in another currency; '' for pesos
   originalAmount: string // that purchase's total in `currency`; '' for pesos
   category: string
@@ -319,6 +322,12 @@ export interface Movimiento {
 export interface CategoryTotal {
   category: string
   total: string
+}
+
+// One part of a split expense as the form sends it (amount: decimal string).
+export interface SplitInput {
+  category: string
+  amount: string
 }
 
 export interface CardDebt {
@@ -1122,6 +1131,9 @@ export interface FinanceServiceContract {
 
   SetExpenseTags(expenseID: number, names: string[]): Promise<OpResult>
   SetExpenseNote(expenseID: number, note: string): Promise<OpResult>
+  // Divides an expense between 2–10 categories whose amounts add up to its
+  // total; [] undoes the split. The expense takes its largest part's category.
+  SetExpenseSplits(expenseID: number, parts: SplitInput[]): Promise<OpResult>
   ListTags(): Promise<TagView[]>
   RenameTag(id: number, name: string): Promise<OpResult>
   DeleteTag(id: number): Promise<OpResult>

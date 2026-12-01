@@ -67,6 +67,12 @@ export class Money {
     return new Money(this.v.times(o.v).toDecimalPlaces(0, Big.ROUND_HALF_UP))
   }
 
+  // mulDivRound mirrors types.Decimal.MulDivRound: this × num / den, half away
+  // from zero, whole units (a proportional share of a split amount).
+  mulDivRound(num: Money, den: Money): Money {
+    return new Money(this.v.times(num.v).div(den.v).toDecimalPlaces(0, Big.ROUND_HALF_UP))
+  }
+
   // times multiplies by another decimal (e.g. a USD amount by a CLP/USD rate).
   times(o: Money): Money {
     return new Money(this.v.times(o.v))
