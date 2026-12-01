@@ -14,6 +14,7 @@ const cuota = (over: Partial<Movimiento>): Movimiento => ({
   description: 'Notebook',
   bankDescription: '',
   note: '',
+  splits: [],
   currency: '',
   originalAmount: '',
   category: 'Tecnología',

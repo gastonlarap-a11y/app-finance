@@ -86,7 +86,8 @@ func expenseFilter(uid int64, f ExpenseFilter) func(*bun.SelectQuery) *bun.Selec
 		case uncategorized:
 			q = q.Where("ex.category = ''")
 		default:
-			q = q.Where("ex.category = ?", cat)
+			// A split expense is found under any of its parts' categories.
+			q = q.Where("(ex.category = ? OR ex.id IN (SELECT expense_id FROM expense_splits WHERE user_id = ? AND category = ?))", cat, uid, cat)
 		}
 		if tag := strings.Join(strings.Fields(f.Tag), " "); tag != "" {
 			q = q.Where(`ex.id IN (SELECT et.expense_id FROM expense_tags AS et JOIN tags AS tg ON tg.id = et.tag_id

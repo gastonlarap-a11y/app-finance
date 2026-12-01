@@ -365,6 +365,11 @@ func (s *FinanceService) UpdateCategory(ctx context.Context, id int64, name stri
 				Set("category = ?", name).Where("category = ? AND user_id = ?", old.Name, uid).Exec(ctx); err != nil {
 				return err
 			}
+			// The parts of split expenses (trashed expenses' too: the table has no soft delete).
+			if _, err := tx.NewUpdate().Model((*ExpenseSplit)(nil)).
+				Set("category = ?", name).Where("category = ? AND user_id = ?", old.Name, uid).Exec(ctx); err != nil {
+				return err
+			}
 		}
 		return tx.NewSelect().Model(cat).Where("id = ? AND user_id = ?", id, uid).Scan(ctx)
 	})
@@ -1419,11 +1424,19 @@ func (s *FinanceService) monthlySummary(ctx context.Context, uid int64, period s
 	if err != nil {
 		return nil, err
 	}
+	split, err := s.loadSplitter(ctx, s.db, uid)
+	if err != nil {
+		return nil, err
+	}
 
 	catTotals := map[string]types.Decimal{}
 	gastoMesByCard := map[int64]types.Decimal{}
 	add := func(mv Movimiento) {
 		mv.Category = categoryOrDefault(mv.Category)
+		// A split expense's cuota (or refund) counts in each of its categories.
+		if mv.Splits = split.shares(mv.ExpenseID, mv.Amount); mv.Splits == nil || mv.Source == SourceFijo {
+			mv.Splits = []CategoryTotal{}
+		}
 		if mv.Tags = tagsOf[mv.ExpenseID]; mv.Tags == nil || mv.Source != SourceCuota {
 			mv.Tags = []string{}
 		}
@@ -1443,7 +1456,9 @@ func (s *FinanceService) monthlySummary(ctx context.Context, uid int64, period s
 		} else {
 			sum.Pendiente = sum.Pendiente.Add(mv.Amount)
 		}
-		catTotals[mv.Category] = catTotals[mv.Category].Add(mv.Amount)
+		split.each(mv.ExpenseID, mv.Category, mv.Amount, func(c string, share types.Decimal) {
+			catTotals[c] = catTotals[c].Add(share)
+		})
 	}
 
 	for _, inst := range insts {
@@ -1666,6 +1681,10 @@ func (s *FinanceService) yearSummary(ctx context.Context, uid int64, year int) (
 		extrasByMonth[inc.Period] = extrasByMonth[inc.Period].Add(inc.Amount)
 	}
 
+	split, err := s.loadSplitter(ctx, s.db, uid)
+	if err != nil {
+		return nil, err
+	}
 	gastosByMonth := map[string]types.Decimal{}
 	byCat := newCategoryMonths()
 	for _, inst := range insts {
@@ -1674,7 +1693,7 @@ func (s *FinanceService) yearSummary(ctx context.Context, uid int64, year int) (
 		if inst.Expense != nil {
 			cat = inst.Expense.Category
 		}
-		byCat.add(cat, inst.Period, inst.Amount)
+		split.each(inst.ExpenseID, cat, inst.Amount, func(c string, share types.Decimal) { byCat.add(c, inst.Period, share) })
 	}
 
 	// Fold recurring fixed expenses into each month's gastos and the category totals.
@@ -1705,7 +1724,7 @@ func (s *FinanceService) yearSummary(ctx context.Context, uid int64, year int) (
 	for _, r := range refunds {
 		neg := types.Zero().Sub(r.Amount)
 		gastosByMonth[r.Period] = gastosByMonth[r.Period].Add(neg)
-		byCat.add(r.Category, r.Period, neg)
+		split.each(r.ExpenseID, r.Category, neg, func(c string, share types.Decimal) { byCat.add(c, r.Period, share) })
 	}
 
 	ahorroByMonth, err := s.savingsByMonth(ctx, uid, prefix+"01", prefix+"12")

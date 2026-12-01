@@ -59,6 +59,13 @@ Each rule holds in Go and in the web engine alike (Go⇄TS parity: `AGENTS.md`).
 - **An expense's note is the user's words** (`expenses.note`, ≤ 500 characters): only
   `SetExpenseNote` writes it — `UpdateExpense` and the bank merge (`mergeIntoExpense`) list their
   columns and never touch it; search matches it like the description (`fold`).
+- **A split expense is still ONE charge** (`split.go`, TS `engine/finance/splits.ts`):
+  `expense_splits` rows are per-category weights that add up to the expense's total when set
+  (`SetExpenseSplits`, 2–10 parts, distinct categories); `expenses.category` holds the largest
+  part's. Cuotas, the bank merge, statements, prepay/defer and refunds see one expense; only
+  per-category sums share each cuota/refund out (`splitter.each` → `shareOut`: proportional,
+  whole pesos, the last part takes the remainder). Any new per-category aggregation must go
+  through `loadSplitter` (Go and TS), and a category rename reaches `expense_splits`.
 - **Paid cuotas are immutable (invariant)**: `UpdateExpense` never regenerates installments —
   `replanInstallments` adapts them by number (stable ids: statement lines link to them). A pending
   cuota takes a new amount only when the edit changes it (a bank-rounded or hand-set cuota stays) and

@@ -29,6 +29,7 @@ import type {
   CategoryTotal,
   CategoryTrend,
   CategoryYearRow,
+  SplitInput,
   Expense,
   ExpenseFilter,
   ExpenseHit,
@@ -91,6 +92,7 @@ import type {
 } from '@/services/contract'
 import { ErrConflict, ErrNotFound, ErrValidation, isUniqueViolation, newError } from '@/engine/errors'
 import { Money } from '@/engine/decimal'
+import { MAX_SPLIT_PARTS, MIN_SPLIT_PARTS, Splitter, type SplitPart } from '@/engine/finance/splits'
 import { validColor, validIcon } from '@/engine/finance/looks'
 import { CATALOG } from '@/engine/finance/catalog'
 import {
@@ -293,6 +295,38 @@ function validCategoryName(name: string): { name: string; error?: ReturnType<typ
     return { name: '', error: newError(ErrValidation, `«${uncategorized}» está reservado para los gastos sin categoría`) }
   }
   return { name: n }
+}
+
+// validSplits mirrors split.go: 2 to 10 parts, distinct valid categories,
+// positive amounts that add up to the expense's total (cuota × cuotas).
+function validSplits(
+  parts: readonly SplitInput[],
+  ex: Expense,
+): { parts?: SplitPart[]; error?: ReturnType<typeof newError> } {
+  if (parts.length < MIN_SPLIT_PARTS || parts.length > MAX_SPLIT_PARTS) {
+    return { error: newError(ErrValidation, `divide el gasto en ${MIN_SPLIT_PARTS} a ${MAX_SPLIT_PARTS} partes`) }
+  }
+  const seen = new Set<string>()
+  const out: SplitPart[] = []
+  let sum = Money.zero()
+  for (const p of parts) {
+    const cat = validCategoryName(p.category)
+    if (cat.error) return { error: cat.error }
+    // Go's strings.ToLower is a Unicode lowering like toLowerCase.
+    const key = cat.name.toLowerCase()
+    if (seen.has(key)) return { error: newError(ErrValidation, `«${cat.name}» está dos veces: usa una parte por categoría`) }
+    seen.add(key)
+    const parsed = amountOrError(p.amount)
+    if (parsed.error || !parsed.amount) return { error: parsed.error ?? invalidAmountError(p.amount) }
+    if (parsed.amount.isZero()) return { error: newError(ErrValidation, 'el monto de cada parte debe ser mayor a 0') }
+    sum = sum.add(parsed.amount)
+    out.push({ category: cat.name, amount: parsed.amount })
+  }
+  const total = Money.fromString(ex.installmentAmount).mulInt(Math.max(ex.installmentsTotal, 1))
+  if (sum.cmp(total) !== 0) {
+    return { error: newError(ErrValidation, `las partes suman ${sum.toString()} y el gasto es de ${total.toString()}`) }
+  }
+  return { parts: out }
 }
 
 // escapeLike escapes LIKE's wildcards so user text matches literally (used with
@@ -2756,6 +2790,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         description: fe.description,
         bankDescription: '',
         note: '',
+        splits: [],
       currency: '',
       originalAmount: '',
         category: fe.category,
@@ -2930,6 +2965,18 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
   }
 
   // refundsIn lists the live refunds (expense not in the trash) arrived in [from, to].
+  // loadSplitter loads every split expense of the user (mirror of split.go).
+  function loadSplitter(): Splitter {
+    const byExpense = new Map<number, SplitPart[]>()
+    for (const r of db.query('SELECT expense_id, category, amount FROM expense_splits WHERE user_id = ? ORDER BY expense_id, position', [
+      uid(),
+    ])) {
+      const id = asNumber(r.expense_id)
+      byExpense.set(id, [...(byExpense.get(id) ?? []), { category: asString(r.category), amount: Money.fromString(asString(r.amount)) }])
+    }
+    return new Splitter(byExpense)
+  }
+
   function refundsIn(from: string, to: string): RefundRow[] {
     return db
       .query(
@@ -2971,6 +3018,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       description: r.description,
       bankDescription: '',
       note: '',
+      splits: [],
       currency: '',
       originalAmount: '',
       category: r.category,
@@ -3262,8 +3310,13 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       )
       .map(rowToInstallment)
     const exById = expenseMapActive(insts.map((i) => i.expenseId))
-    for (const inst of insts) add(inst.period, exById.get(inst.expenseId)?.category ?? '', Money.fromString(inst.amount))
-    for (const r of refundsIn(from, to)) add(r.period, r.category, Money.zero().sub(r.amount))
+    const split = loadSplitter()
+    for (const inst of insts) {
+      split.each(inst.expenseId, exById.get(inst.expenseId)?.category ?? '', Money.fromString(inst.amount), (c, a) =>
+        add(inst.period, c, a),
+      )
+    }
+    for (const r of refundsIn(from, to)) split.each(r.expenseId, r.category, Money.zero().sub(r.amount), (c, a) => add(r.period, c, a))
     const { fixed, amountsByID, uf } = loadFixed(false)
     for (let p = from; p <= to; p = addMonths(p, 1)) {
       for (const fe of fixed) {
@@ -3364,9 +3417,10 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       )
       .map(rowToInstallment)
     const exById = expenseMapActive(insts.map((i) => i.expenseId))
+    const split = loadSplitter()
     for (const inst of insts) {
       const ex = exById.get(inst.expenseId)
-      if (ex) add(ex.category, inst.period, Money.fromString(inst.amount))
+      if (ex) split.each(inst.expenseId, ex.category, Money.fromString(inst.amount), (c, a) => add(c, inst.period, a))
     }
     const { fixed, amountsByID, uf } = loadFixed(false)
     for (let m = from; m <= to; m = addMonths(m, 1)) {
@@ -3374,7 +3428,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         if (billsIn(fe, m)) add(fe.category, m, fixedCharge(fe, amountsByID.get(fe.id) ?? [], uf, m).clp)
       }
     }
-    for (const r of refundsIn(from, to)) add(r.category, r.period, Money.zero().sub(r.amount))
+    for (const r of refundsIn(from, to)) split.each(r.expenseId, r.category, Money.zero().sub(r.amount), (c, a) => add(c, r.period, a))
     return out
   }
 
@@ -3631,7 +3685,8 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           if (old.name !== n) {
             // Rows in the trash too (mirrors Go): a restored one comes back under
             // the category's current name and budget.
-            for (const table of ['expenses', 'fixed_expenses', 'merchants']) {
+            // expense_splits: the parts of split expenses (trashed expenses' too).
+            for (const table of ['expenses', 'fixed_expenses', 'merchants', 'expense_splits']) {
               db.exec(`UPDATE ${table} SET category = ? WHERE category = ? AND user_id = ?`, [
                 n,
                 old.name,
@@ -4550,6 +4605,10 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       const movimientos: Movimiento[] = []
       const catTotals = new Map<string, Money>()
       const gastoMesByCard = new Map<number, Money>()
+      const split = loadSplitter()
+      // A split expense's cuota (or refund) counts in each of its categories.
+      const addToCategories = (expenseId: number, category: string, amount: Money) =>
+        split.each(expenseId, category, amount, (c, a) => catTotals.set(c, (catTotals.get(c) ?? Money.zero()).add(a)))
 
       for (const inst of insts) {
         const ex = exById.get(inst.expenseId)
@@ -4563,6 +4622,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           description: '',
           bankDescription: '',
           note: '',
+          splits: [],
       currency: '',
       originalAmount: '',
           category: '',
@@ -4604,11 +4664,12 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           }
         }
         mv.category = cat
+        mv.splits = split.shares(mv.expenseId, amount)
         movimientos.push(mv)
         gastos = gastos.add(amount)
         if (inst.status === StatusPagado) pagado = pagado.add(amount)
         else pendiente = pendiente.add(amount)
-        catTotals.set(cat, (catTotals.get(cat) ?? Money.zero()).add(amount))
+        addToCategories(mv.expenseId, cat, amount)
       }
 
       // Recurring fixed expenses billed this month fold into the same totals, and
@@ -4621,11 +4682,12 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           mv.cardName = cardByID.get(mv.cardId)?.name ?? ''
           gastoMesByCard.set(mv.cardId, (gastoMesByCard.get(mv.cardId) ?? Money.zero()).add(amount))
         }
+        if (mv.source !== SourceFijo) mv.splits = split.shares(mv.expenseId, amount)
         movimientos.push(mv)
         gastos = gastos.add(amount)
         if (mv.status === StatusPagado) pagado = pagado.add(amount)
         else pendiente = pendiente.add(amount)
-        catTotals.set(cat, (catTotals.get(cat) ?? Money.zero()).add(amount))
+        addToCategories(mv.source === SourceFijo ? 0 : mv.expenseId, cat, amount)
       }
 
       const ahorro = savingsIn(period)
@@ -4706,10 +4768,11 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
 
       const gastosByMonth = new Map<string, Money>()
       const byCat = new CategoryMonths()
+      const split = loadSplitter()
       for (const inst of insts) {
         const amount = Money.fromString(inst.amount)
         gastosByMonth.set(inst.period, (gastosByMonth.get(inst.period) ?? Money.zero()).add(amount))
-        byCat.add(exById.get(inst.expenseId)?.category ?? '', inst.period, amount)
+        split.each(inst.expenseId, exById.get(inst.expenseId)?.category ?? '', amount, (c, a) => byCat.add(c, inst.period, a))
       }
 
       // Fold recurring fixed expenses into each month's gastos and categories.
@@ -4727,7 +4790,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       for (const r of refundsIn(prefix + '01', prefix + '12')) {
         const neg = Money.zero().sub(r.amount)
         gastosByMonth.set(r.period, (gastosByMonth.get(r.period) ?? Money.zero()).add(neg))
-        byCat.add(r.category, r.period, neg)
+        split.each(r.expenseId, r.category, neg, (c, a) => byCat.add(c, r.period, a))
       }
 
       const ahorroByMonth = savingsByMonth(prefix + '01', prefix + '12')
@@ -5239,8 +5302,9 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       if (category === uncategorized) {
         where.push("category = ''")
       } else if (category !== '') {
-        where.push('category = ?')
-        params.push(category)
+        // A split expense is found under any of its parts' categories.
+        where.push('(category = ? OR id IN (SELECT expense_id FROM expense_splits WHERE user_id = ? AND category = ?))')
+        params.push(category, uid(), category)
       }
       const tag = f.tag.trim().split(/\s+/).join(' ')
       if (tag !== '') {
@@ -5318,6 +5382,37 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       db.exec('UPDATE expenses SET note = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [clean, expenseID, uid()])
       if (db.changes() === 0) return { error: newError(ErrNotFound, 'gasto no encontrado') }
       return {}
+    },
+
+    // ---------- splits (mirror backend/finance/split.go) ----------
+
+    async SetExpenseSplits(expenseID: number, parts: SplitInput[]): Promise<OpResult> {
+      const u = uid()
+      // deleted_at: a trashed expense is frozen (bun's soft-delete filter in Go).
+      const row = db.query('SELECT * FROM expenses WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [expenseID, u])[0]
+      if (!row) return { error: newError(ErrNotFound, 'gasto no encontrado') }
+      if (parts.length === 0) {
+        db.exec('DELETE FROM expense_splits WHERE expense_id = ? AND user_id = ?', [expenseID, u])
+        return {}
+      }
+      const checked = validSplits(parts, rowToExpense(row))
+      if (checked.error || !checked.parts) return { error: checked.error ?? newError(ErrValidation, 'división inválida') }
+      const valid = checked.parts
+      const largest = valid.reduce((best, p) => (p.amount.gt(best.amount) ? p : best))
+      return db.transaction((): OpResult => {
+        db.exec('DELETE FROM expense_splits WHERE expense_id = ? AND user_id = ?', [expenseID, u])
+        valid.forEach((p, position) =>
+          db.exec('INSERT INTO expense_splits (user_id, expense_id, position, category, amount) VALUES (?, ?, ?, ?, ?)', [
+            u,
+            expenseID,
+            position,
+            p.category,
+            p.amount.toString(),
+          ]),
+        )
+        db.exec('UPDATE expenses SET category = ? WHERE id = ? AND user_id = ?', [largest.category, expenseID, u])
+        return {}
+      })
     },
 
     // ---------- tags (mirror backend/finance/tag.go) ----------

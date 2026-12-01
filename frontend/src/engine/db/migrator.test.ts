@@ -57,6 +57,7 @@ describe('migrationFiles', () => {
       '20260929041',
       '20260929042',
       '20261201043', // expenses.note
+      '20261201044', // expense_splits
     ])
   })
 

@@ -235,9 +235,13 @@ func (s *FinanceService) categorySpentByMonth(ctx context.Context, uid int64, fr
 		Scan(ctx); err != nil {
 		return nil, err
 	}
+	split, err := s.loadSplitter(ctx, s.db, uid)
+	if err != nil {
+		return nil, err
+	}
 	for _, inst := range insts {
 		if inst.Expense != nil {
-			add(inst.Expense.Category, inst.Period, inst.Amount)
+			split.each(inst.ExpenseID, inst.Expense.Category, inst.Amount, func(c string, share types.Decimal) { add(c, inst.Period, share) })
 		}
 	}
 	fixed, amountsByID, err := s.loadFixed(ctx, uid, false)
@@ -261,7 +265,7 @@ func (s *FinanceService) categorySpentByMonth(ctx context.Context, uid int64, fr
 		return nil, err
 	}
 	for _, r := range refunds {
-		add(r.Category, r.Period, types.Zero().Sub(r.Amount))
+		split.each(r.ExpenseID, r.Category, types.Zero().Sub(r.Amount), func(c string, share types.Decimal) { add(c, r.Period, share) })
 	}
 	return out, nil
 }
