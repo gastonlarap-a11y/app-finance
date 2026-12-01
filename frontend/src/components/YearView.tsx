@@ -9,6 +9,7 @@ import { isNegative, isZero, maxAbs, ratio } from '@/lib/money'
 import { formatCLP, monthLabel, yearOf } from '@/lib/format'
 import { Bar, Button, EmptyState, LookIcon, QueryError, Section, Skeleton, StatCard, tbl } from './ui'
 import { ExportButton } from './ExportButton'
+import { NetWorthPanel } from './NetWorthPanel'
 import { useCategoryLooks } from './useCategoryLooks'
 import { exportBasename, yearTable } from '@/lib/exportTables'
 
@@ -158,6 +159,8 @@ export function YearView() {
           onMonth={goToMonth}
         />
       )}
+
+      <NetWorthPanel year={year} />
     </div>
   )
 }

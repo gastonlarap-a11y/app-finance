@@ -42,6 +42,11 @@ export function subtract(a: string, b: string): string {
   return dec(a).minus(dec(b)).toString()
 }
 
+// abs returns |v| exactly.
+export function abs(v: string): string {
+  return dec(v).abs().toString()
+}
+
 // greaterThan reports a > b.
 export function greaterThan(a: string, b: string): boolean {
   return dec(a).gt(dec(b))

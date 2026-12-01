@@ -99,3 +99,32 @@ func BenchmarkSummaries(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkNetWorthHistory compares one month of accounts with a 24-month net
+// worth history (one accountsSummary per month) over the same 5-year history,
+// with the salary landing in an account that pays the card.
+func BenchmarkNetWorthHistory(b *testing.B) {
+	s := seedHistory(b, 5)
+	ctx := b.Context()
+	acc := s.CreateAccount(ctx, "Corriente", "corriente", "1000000", "2022-01", true)
+	if acc.Error != nil {
+		b.Fatal(acc.Error)
+	}
+	if r := s.SetCardAccount(ctx, 1, &acc.Data.ID); r.Error != nil {
+		b.Fatal(r.Error)
+	}
+	b.Run("ListAccounts", func(b *testing.B) {
+		for b.Loop() {
+			if r := s.ListAccounts(ctx, "2026-11"); r.Error != nil {
+				b.Fatal(r.Error)
+			}
+		}
+	})
+	b.Run("NetWorthHistory24", func(b *testing.B) {
+		for b.Loop() {
+			if r := s.NetWorthHistory(ctx, "2024-12", "2026-11"); r.Error != nil || len(r.Data) != 24 {
+				b.Fatalf("NetWorthHistory = %d months (err %v)", len(r.Data), r.Error)
+			}
+		}
+	})
+}

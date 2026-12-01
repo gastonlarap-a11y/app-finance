@@ -63,10 +63,16 @@ const env = (globalThis as { process?: { env: Record<string, string | undefined>
 describe.runIf(env.BENCH)(`web engine, ${YEARS} years of history`, () => {
   it('reports ms per call', { timeout: 600_000 }, async () => {
     const finance = await seed()
+    // An account that gets the salary and pays the card, for the accounts views.
+    const acc = (await finance.CreateAccount('Corriente', 'corriente', '1000000', `${FIRST}-01`, true)).data!
+    await finance.SetCardAccount(1, acc.id)
     const report = {
       MonthlySummary: await msPerCall(10, () => finance.MonthlySummary('2026-12')),
       ListImportItems: await msPerCall(10, () => finance.ListImportItems('pendiente')),
       ListCardStatements: await msPerCall(3, () => finance.ListCardStatements('')),
+      ListAccounts: await msPerCall(5, () => finance.ListAccounts('2026-11')),
+      NetWorthHistory12: await msPerCall(3, () => finance.NetWorthHistory('2025-12', '2026-11')),
+      NetWorthHistory24: await msPerCall(3, () => finance.NetWorthHistory('2024-12', '2026-11')),
     }
     console.log(Object.entries(report).map(([k, v]) => `${k}: ${v.toFixed(1)} ms`).join(' | '))
   })

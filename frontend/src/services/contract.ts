@@ -126,6 +126,21 @@ export interface AccountsClosing {
 
 export type AccountsClosingResult = Result<AccountsClosing>
 
+// Net worth at a month's close (backend/finance/networth.go):
+// patrimonio = cuentas − deudaTarjetas − cuotasPorFacturar + porCobrar.
+export interface NetWorthMonth {
+  period: string
+  cuentas: string // Σ account balances (the real one where reconciled), goal accounts included
+  enMetas: string // part of cuentas in accounts a savings goal follows
+  deudaTarjetas: string // card charges billed by the close, paid after it
+  cuotasPorFacturar: string // cuotas of purchases made by the close, billed after it
+  porCobrar: string // what others still owed at the close
+  patrimonio: string
+  conciliado: boolean // every open account has its real balance that month
+}
+
+export type NetWorthResult = Result<NetWorthMonth[]>
+
 export interface AccountResult {
   data?: Account | null
   error?: AppError | null
@@ -1034,6 +1049,7 @@ export interface FinanceServiceContract {
   SetAccountReconciliation(accountID: number, period: string, balance: string): Promise<OpResult>
   DeleteAccountReconciliation(accountID: number, period: string): Promise<OpResult>
   AccountsClosing(period: string): Promise<AccountsClosingResult>
+  NetWorthHistory(fromPeriod: string, toPeriod: string): Promise<NetWorthResult>
   LatestFxRate(): Promise<FxRateResult>
   CreateRefund(expenseID: number, period: string, amount: string, description: string): Promise<RefundResult>
   CreateReceivable(expenseID: number, person: string, amount: string): Promise<ReceivableResult>
