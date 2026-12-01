@@ -355,6 +355,7 @@ export function rowToExpense(r: SqlRow): Expense {
     category: asString(r.category),
     merchant: asString(r.merchant),
     bankDescription: asString(r.bank_description),
+    note: asString(r.note),
     currency: asString(r.currency) || 'CLP',
     originalAmount: asString(r.original_amount),
     fxRate: asString(r.fx_rate),

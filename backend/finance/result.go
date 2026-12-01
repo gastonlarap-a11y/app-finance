@@ -82,6 +82,7 @@ type Movimiento struct {
 	// BankDescription is the bank's descriptor of a cuota's expense once merged
 	// with a bank movement ("" otherwise).
 	BankDescription string `json:"bankDescription"`
+	Note            string `json:"note"` // a cuota's expense note ("" otherwise)
 	// Currency/OriginalAmount: a cuota's expense bought in another currency
 	// (its total there); "" for pesos.
 	Currency       string        `json:"currency"`

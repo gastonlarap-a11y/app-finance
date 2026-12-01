@@ -78,8 +78,8 @@ func expenseFilter(uid int64, f ExpenseFilter) func(*bun.SelectQuery) *bun.Selec
 			pattern := "%" + escapeLike(text) + "%"
 			refCond, refArgs := referenceMatch(uid, pattern)
 			q = q.Where(`(fold(ex.description) LIKE fold(?) ESCAPE '\' OR fold(ex.merchant) LIKE fold(?) ESCAPE '\'`+
-				` OR fold(ex.bank_description) LIKE fold(?) ESCAPE '\' OR `+refCond+`)`,
-				append([]any{pattern, pattern, pattern}, refArgs...)...)
+				` OR fold(ex.bank_description) LIKE fold(?) ESCAPE '\' OR fold(ex.note) LIKE fold(?) ESCAPE '\' OR `+refCond+`)`,
+				append([]any{pattern, pattern, pattern, pattern}, refArgs...)...)
 		}
 		switch cat := strings.TrimSpace(f.Category); cat {
 		case "":

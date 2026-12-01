@@ -13,6 +13,7 @@ const cuota = (over: Partial<Movimiento>): Movimiento => ({
   refundId: null,
   description: 'Notebook',
   bankDescription: '',
+  note: '',
   currency: '',
   originalAmount: '',
   category: 'Tecnología',

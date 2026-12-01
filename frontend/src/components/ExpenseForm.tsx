@@ -5,7 +5,10 @@ import { errorText, useQuery } from '@/lib/useQuery'
 import { perInstallment, times, toPesos } from '@/lib/money'
 import { formatAmount, formatCLP, periodLabel, shiftPeriod, todayISO } from '@/lib/format'
 import { periodOf } from '@/engine/finance/period'
-import { Button, Callout, Field, LookIcon, Modal, MoneyInput, Select, inputCls } from './ui'
+import { Button, Callout, Field, LookIcon, Modal, MoneyInput, Select, Textarea, inputCls } from './ui'
+
+// MAX_NOTE mirrors backend/finance/note.go maxNoteLen (characters).
+const MAX_NOTE = 500
 import { AccountSelect, useAccounts } from './Accounts'
 import { useCategoryLooks, useMerchantCategories } from './useCategoryLooks'
 
@@ -133,6 +136,8 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
   const initialTags = target.mode === 'edit' ? target.tags.join(', ') : ''
   const [tags, setTags] = useState(initialTags)
   const knownTags = useQuery('expense-form-tags', () => FinanceService.ListTags())
+  const initialNote = target.mode === 'edit' ? target.expense.note : ''
+  const [note, setNote] = useState(initialNote)
   // A purchase in another currency (create/edit; a bank item records its own).
   const initialCurrency = target.mode === 'edit' ? target.expense.currency || 'CLP' : 'CLP'
   const [currency, setCurrency] = useState(initialCurrency)
@@ -205,6 +210,7 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
       // already saved, so a failure there is reported (toast) without keeping
       // the form open.
       if (res.data && tags !== initialTags) failed(await FinanceService.SetExpenseTags(res.data.id, parseTags(tags)))
+      if (res.data && note.trim() !== initialNote) failed(await FinanceService.SetExpenseNote(res.data.id, note))
       if (res.data && target.mode !== 'confirm' && (foreign || currency !== initialCurrency)) {
         failed(await FinanceService.SetExpenseCurrency(res.data.id, currency, foreign ? original : '', foreign ? rate : ''))
       }
@@ -373,6 +379,15 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
               return <option key={t.id} value={done + t.name} />
             })}
           </datalist>
+        </Field>
+
+        <Field label="Nota (opcional)" hint={`${[...note].length} de ${MAX_NOTE} caracteres. Se puede buscar.`}>
+          <Textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={MAX_NOTE}
+            placeholder="Regalo de cumpleaños, reembolsable por la empresa…"
+          />
         </Field>
 
         <div className="grid grid-cols-2 gap-3">

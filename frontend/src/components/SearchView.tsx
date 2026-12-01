@@ -15,6 +15,7 @@ import {
   BankDescription,
   Button,
   EmptyState,
+  ExpenseNote,
   Field,
   LookIcon,
   QueryError,
@@ -92,7 +93,7 @@ export function SearchView({ initialText = '' }: { initialText?: string }) {
       <Section title="Filtros">
         <form role="search" onSubmit={(e) => e.preventDefault()} className="grid gap-3 md:grid-cols-2 lg:grid-cols-6">
           <div className="lg:col-span-2">
-            <Field label="Texto (descripción, comercio o código del banco)">
+            <Field label="Texto (descripción, comercio, nota o código del banco)">
               <input
                 type="search"
                 className={inputCls}
@@ -211,6 +212,7 @@ export function SearchView({ initialText = '' }: { initialText?: string }) {
                           <div className="min-w-0">
                             <div className="font-medium text-fg">{ex.description}</div>
                             {ex.merchant && <div className="text-xs text-fg-subtle">{ex.merchant}</div>}
+                            <ExpenseNote text={ex.note} />
                             <BankDescription text={hit.expense.bankDescription} />
                             <TagChips tags={hit.tags} />
                             <BankCodes codes={hit.references} />
