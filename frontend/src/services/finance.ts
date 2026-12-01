@@ -48,6 +48,8 @@ export type {
   ExpenseResult,
   ExpenseSearch,
   ExpenseSearchResult,
+  ExpenseSplitsResult,
+  SplitInput,
   FixedExpense,
   FixedExpenseResult,
   FixedExpenseView,

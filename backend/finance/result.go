@@ -366,6 +366,13 @@ type ExpenseHit struct {
 	PaidCount   int           `json:"paidCount"`
 	Tags        []string      `json:"tags"`
 	References  []string      `json:"references"` // the bank's codes for it, one per statement (see reference.go)
+	Splits      []SplitInput  `json:"splits"`     // its parts when divided between categories (split.go); empty otherwise
+}
+
+// ExpenseSplitsResult carries an expense's parts (GetExpenseSplits).
+type ExpenseSplitsResult struct {
+	Data  []SplitInput     `json:"data,omitempty"`
+	Error *shared.AppError `json:"error,omitempty"`
 }
 
 type ExpenseSearch struct {

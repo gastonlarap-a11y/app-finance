@@ -1,6 +1,7 @@
 package finance
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/gastonlarap-a11y/app-finance/backend/shared"
@@ -80,9 +81,20 @@ func TestSetExpenseSplitsValidation(t *testing.T) {
 	if got := loadExpense(t, s, ex.Data.ID).Category; got != "Hogar" {
 		t.Fatalf("category = %q, want the largest part's", got)
 	}
+	got := s.GetExpenseSplits(ctx, ex.Data.ID)
+	mustOK(t, "GetExpenseSplits", got.Error)
+	if want := []SplitInput{{"Farmacia", "4000"}, {"Hogar", "6000"}}; fmt.Sprint(got.Data) != fmt.Sprint(want) {
+		t.Fatalf("parts = %+v, want %+v in order", got.Data, want)
+	}
 	mustOK(t, "unsplit", s.SetExpenseSplits(ctx, ex.Data.ID, nil).Error)
 	if mv := movOf(t, s, "2026-03", ex.Data.ID); len(mv.Splits) != 0 {
 		t.Fatalf("splits after undoing = %+v, want none", mv.Splits)
+	}
+	if got := s.GetExpenseSplits(ctx, ex.Data.ID); got.Error != nil || got.Data == nil || len(got.Data) != 0 {
+		t.Fatalf("parts of an unsplit expense = %+v, want an empty list", got)
+	}
+	if got := s.GetExpenseSplits(ctx, trashed.Data.ID); got.Error == nil || got.Error.Code != shared.ErrNotFound {
+		t.Fatalf("parts of a trashed expense = %+v, want not found", got)
 	}
 }
 
@@ -163,8 +175,8 @@ func TestSplitExpenseCountsInEachCategory(t *testing.T) {
 	// Search finds it under any part's category, and a rename reaches the parts.
 	found := s.SearchExpenses(ctx, ExpenseFilter{Category: "Farmacia"})
 	mustOK(t, "SearchExpenses", found.Error)
-	if found.Data.Count != 1 || found.Data.Items[0].Expense.ID != run.Data.ID {
-		t.Fatalf("search by a part's category = %+v", found.Data)
+	if found.Data.Count != 1 || found.Data.Items[0].Expense.ID != run.Data.ID || len(found.Data.Items[0].Splits) != 2 {
+		t.Fatalf("search by a part's category = %+v, want the run with its two parts", found.Data)
 	}
 	mustOK(t, "UpdateCategory", s.UpdateCategory(ctx, pharmacy.Data.ID, "Salud").Error)
 	if got := catTotal(monthly(t, s, "2026-03").PorCategoria, "Salud"); got != "3600" {

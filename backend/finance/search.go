@@ -154,13 +154,18 @@ func (s *FinanceService) expenseHits(ctx context.Context, uid int64, expenses []
 	if err != nil {
 		return nil, err
 	}
+	splits, err := splitPartsByExpense(ctx, s.db, uid, ids)
+	if err != nil {
+		return nil, err
+	}
 
 	for _, ex := range expenses {
 		hit := ExpenseHit{
 			Expense:    ex,
-			Total:      ex.InstallmentAmount.MulInt(int64(max(ex.InstallmentsTotal, 1))),
+			Total:      expenseTotal(&ex),
 			Tags:       tags[ex.ID],
 			References: refs[ex.ID],
+			Splits:     orEmpty(splits[ex.ID]),
 		}
 		if hit.Tags == nil {
 			hit.Tags = []string{}

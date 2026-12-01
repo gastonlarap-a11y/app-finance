@@ -21,6 +21,7 @@ import {
   QueryError,
   Section,
   Select,
+  SplitShares,
   SkeletonRows,
   TagChips,
   inputCls,
@@ -213,13 +214,16 @@ export function SearchView({ initialText = '' }: { initialText?: string }) {
                             <div className="font-medium text-fg">{ex.description}</div>
                             {ex.merchant && <div className="text-xs text-fg-subtle">{ex.merchant}</div>}
                             <ExpenseNote text={ex.note} />
+                            <SplitShares shares={hit.splits} />
                             <BankDescription text={hit.expense.bankDescription} />
                             <TagChips tags={hit.tags} />
                             <BankCodes codes={hit.references} />
                           </div>
                         </div>
                       </td>
-                      <td className={`${tbl.td} hidden text-fg-muted @xl:table-cell`}>{ex.category || 'Sin categoría'}</td>
+                      <td className={`${tbl.td} hidden text-fg-muted @xl:table-cell`}>
+                        {hit.splits.length > 0 ? hit.splits.map((s) => s.category).join(' · ') : ex.category || 'Sin categoría'}
+                      </td>
                       <td className={`${tbl.td} hidden text-fg-muted @3xl:table-cell`}>{hit.cardName || '—'}</td>
                       <td className={`${tbl.td} hidden text-fg-muted @xl:table-cell`}>
                         {unico ? 'Único' : `${hit.paidCount}/${ex.installmentsTotal} pagadas`}

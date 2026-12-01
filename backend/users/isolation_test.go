@@ -295,6 +295,9 @@ func TestCrossUserWritesAndReads(t *testing.T) {
 			return fin.SetExpenseSplits(ctx, expense.Data.ID, []finance.SplitInput{{Category: "a", Amount: "1"}, {Category: "b", Amount: "1"}})
 		}},
 		{"SetExpenseSplits none", func() finance.OpResult { return fin.SetExpenseSplits(ctx, expense.Data.ID, nil) }},
+		{"GetExpenseSplits", func() finance.OpResult {
+			return finance.OpResult{Error: fin.GetExpenseSplits(ctx, expense.Data.ID).Error}
+		}},
 		{"RenameTag", func() finance.OpResult { return fin.RenameTag(ctx, tags[0].ID, "x") }},
 		{"DeleteTag", func() finance.OpResult { return fin.DeleteTag(ctx, tags[0].ID) }},
 		{"SetCategoryLook", func() finance.OpResult { return fin.SetCategoryLook(ctx, cat.Data.ID, "tag", "blue") }},

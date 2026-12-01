@@ -1,5 +1,7 @@
 // Small display pieces for finance data shared by several views.
-import { StickyNote } from 'lucide-react'
+import { Split, StickyNote } from 'lucide-react'
+import { formatCLP } from '@/lib/format'
+import { Toggletip } from './Menu'
 
 // Bar is a display-only progress bar; `fill` is a 0..1 proportion (see
 // lib/money ratio, which computes it from decimal strings).
@@ -23,6 +25,28 @@ export function TagChips({ tags }: { tags: readonly string[] }) {
           #{t}
         </span>
       ))}
+    </span>
+  )
+}
+
+// SplitShares marks an expense divided between categories; the toggletip lists
+// each category's part of the amount shown (a month's cuota, or the purchase).
+export function SplitShares({ shares }: { shares: readonly { category: string; amount: string }[] }) {
+  if (shares.length === 0) return null
+  return (
+    <span className="mt-0.5 flex items-center gap-1 text-xs text-fg-muted">
+      <Split aria-hidden="true" className="size-3 shrink-0" />
+      Dividido en {shares.length} categorías
+      <Toggletip label="Ver cómo se divide">
+        <ul className="space-y-0.5">
+          {shares.map((s) => (
+            <li key={s.category} className="flex justify-between gap-4">
+              <span>{s.category}</span>
+              <span className="tabular-nums">{formatCLP(s.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      </Toggletip>
     </span>
   )
 }

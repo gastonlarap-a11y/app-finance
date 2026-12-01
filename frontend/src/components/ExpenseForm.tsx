@@ -1,8 +1,10 @@
 import { useState, type SubmitEvent } from 'react'
-import { FinanceService, KIND_CUOTAS, KIND_UNICO, type Card, type Expense, type ImportItemView } from '@/services/finance'
+import { FinanceService, KIND_CUOTAS, KIND_UNICO, type Card, type Expense, type ImportItemView, type SplitInput } from '@/services/finance'
 import { errMsg, failed } from '@/lib/result'
 import { errorText, useQuery } from '@/lib/useQuery'
-import { perInstallment, times, toPesos } from '@/lib/money'
+import { compare, perInstallment, times, toPesos } from '@/lib/money'
+import { fitParts, largestPart, splitProblem, withFirstAbsorbing } from '@/lib/splits'
+import { SplitEditor } from './SplitEditor'
 import { formatAmount, formatCLP, periodLabel, shiftPeriod, todayISO } from '@/lib/format'
 import { periodOf } from '@/engine/finance/period'
 import { Button, Callout, Field, LookIcon, Modal, MoneyInput, Select, Textarea, inputCls } from './ui'
@@ -34,7 +36,7 @@ function parseCuotas(raw: string): number | null {
 // inbox (confirmed into a new expense), or nothing (a new manual expense).
 export type ExpenseFormTarget =
   | { mode: 'create' }
-  | { mode: 'edit'; expense: Expense; tags: readonly string[] }
+  | { mode: 'edit'; expense: Expense; tags: readonly string[]; splits: readonly SplitInput[] }
   | { mode: 'confirm'; item: ImportItemView }
 
 // parseTags reads the comma-separated tags field ("viaje, Trabajo").
@@ -148,6 +150,16 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
   const accounts = useAccounts()
   const initialAccount = target.mode === 'edit' ? target.expense.accountId : null
   const [accountId, setAccountId] = useState<number | null>(initialAccount)
+  // Dividing the purchase between categories (SetExpenseSplits). Stored parts
+  // are weights, shown scaled to the expense's current total (fitParts).
+  const initialTotal = target.mode === 'edit' ? times(target.expense.installmentAmount, Math.max(target.expense.installmentsTotal, 1)) : ''
+  const [initialParts] = useState(() => (target.mode === 'edit' ? fitParts(target.splits, initialTotal) : []))
+  const [splitting, setSplitting] = useState(initialParts.length > 0)
+  const [parts, setParts] = useState<SplitInput[]>(initialParts)
+  const [partsTouched, setPartsTouched] = useState(false)
+  // A fresh split's first part takes whatever the others leave, until the user
+  // types its amount (withFirstAbsorbing).
+  const [firstAbsorbs, setFirstAbsorbs] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -155,6 +167,7 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
   const ruleUseful = merchant !== '' || category !== ''
   const isCuotas = kind === KIND_CUOTAS
   const cuotas = isCuotas ? parseCuotas(total) : 1
+  const purchaseTotal = amount !== '' && cuotas !== null ? times(amount, cuotas) : ''
   const selectedCard = cards.find((c) => String(c.id) === cardId)
   // A card statement places a cuota n/N exactly (the backend uses it when the
   // cuota count still matches); otherwise the card's cutoff day decides.
@@ -178,12 +191,43 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
   const categoryOptions = category && !categories.includes(category) ? [...categories, category] : categories
   const merchantOptions = merchant && !merchants.includes(merchant) ? [...merchants, merchant] : merchants
 
+  function toggleSplit(on: boolean) {
+    setSplitting(on)
+    setPartsTouched(true)
+    // Starts from the whole purchase in its category, plus an empty part to fill.
+    if (on && parts.length === 0) {
+      setParts([{ category, amount: purchaseTotal }, { category: '', amount: '' }])
+      setFirstAbsorbs(true)
+    }
+  }
+
+  function editParts(next: SplitInput[]) {
+    // Typing the first part's amount (or removing it) makes it the user's own.
+    const firstEdited = next[0]?.amount !== parts[0]?.amount
+    if (firstEdited) setFirstAbsorbs(false)
+    setParts(firstAbsorbs && !firstEdited ? withFirstAbsorbing(next, purchaseTotal) : next)
+    setPartsTouched(true)
+  }
+
   async function submit(e: SubmitEvent) {
     e.preventDefault()
     if (cuotas === null) {
       setError(`Las cuotas deben ser un número entero entre 1 y ${MAX_CUOTAS}.`)
       return
     }
+    // The split is saved only when the user changed it, or changed the total it
+    // must add up to: untouched parts stay valid weights after any other edit.
+    const totalChanged = target.mode !== 'edit' || compare(purchaseTotal || '0', initialTotal || '0') !== 0
+    const saveSplit = splitting ? partsTouched || totalChanged : partsTouched && initialParts.length > 0
+    if (splitting && saveSplit) {
+      const problem = splitProblem(purchaseTotal, parts)
+      if (problem) {
+        setError(problem)
+        return
+      }
+    }
+    // A split expense takes its largest part's category (the backend sets it too).
+    const savedCategory = splitting && saveSplit ? (largestPart(parts)?.category.trim() ?? category) : category
     if (deferring && billedIn !== null && deferTo < billedIn) {
       setError(`La primera cuota no puede ser antes de ${periodLabel(billedIn).toLowerCase()}, el mes en que se factura la compra.`)
       return
@@ -194,13 +238,13 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
       const card = cardId === '' ? null : Number(cardId)
       const res =
         target.mode === 'edit'
-          ? await FinanceService.UpdateExpense(target.expense.id, date, description, category, merchant, card, kind, amount, cuotas)
+          ? await FinanceService.UpdateExpense(target.expense.id, date, description, savedCategory, merchant, card, kind, amount, cuotas)
           : target.mode === 'confirm'
             ? await FinanceService.ConfirmImportItem(
-                target.item.id, date, description, category, merchant, card, kind, amount, cuotas,
+                target.item.id, date, description, savedCategory, merchant, card, kind, amount, cuotas,
                 learnRule && ruleUseful ? rulePattern : '',
               )
-            : await FinanceService.CreateExpense(date, description, category, merchant, card, kind, amount, cuotas)
+            : await FinanceService.CreateExpense(date, description, savedCategory, merchant, card, kind, amount, cuotas)
       const msg = errMsg(res)
       if (msg) {
         setError(msg)
@@ -211,6 +255,10 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
       // the form open.
       if (res.data && tags !== initialTags) failed(await FinanceService.SetExpenseTags(res.data.id, parseTags(tags)))
       if (res.data && note.trim() !== initialNote) failed(await FinanceService.SetExpenseNote(res.data.id, note))
+      if (res.data && saveSplit) {
+        const saved = splitting ? parts.map((p) => ({ category: p.category.trim(), amount: p.amount.trim() })) : []
+        failed(await FinanceService.SetExpenseSplits(res.data.id, saved))
+      }
       if (res.data && target.mode !== 'confirm' && (foreign || currency !== initialCurrency)) {
         failed(await FinanceService.SetExpenseCurrency(res.data.id, currency, foreign ? original : '', foreign ? rate : ''))
       }
@@ -337,11 +385,11 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Categoría">
+          <Field label="Categoría" hint={splitting ? 'Dividido: cuenta la de la parte mayor.' : undefined}>
             <div className="flex items-center gap-2">
               {category !== '' && <LookIcon look={looks.byName(category)} size="md" />}
               <div className="min-w-0 flex-1">
-                <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+                <Select value={category} onChange={(e) => setCategory(e.target.value)} disabled={splitting}>
                   <option value="">Sin categoría</option>
                   {categoryOptions.map((c) => (
                     <option key={c} value={c}>
@@ -362,6 +410,14 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
               ))}
             </Select>
           </Field>
+        </div>
+
+        <div className="space-y-2">
+          <label className="flex items-center gap-2 text-sm text-fg">
+            <input type="checkbox" className="size-4 accent-accent" checked={splitting} onChange={(e) => toggleSplit(e.target.checked)} />
+            Dividir entre categorías
+          </label>
+          {splitting && <SplitEditor parts={parts} onChange={editParts} total={purchaseTotal} categories={categoryOptions} />}
         </div>
 
         <Field label="Etiquetas (separadas por coma)">

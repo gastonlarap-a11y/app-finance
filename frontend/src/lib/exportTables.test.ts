@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { exportBasename, monthTable, searchTable, toCsv } from '@/lib/exportTables'
+import { formatCLP } from '@/lib/format'
 import type { ExpenseHit, ExportTable, MonthlySummary, Movimiento } from '@/services/contract'
 
 describe('toCsv', () => {
@@ -55,21 +56,38 @@ function noteCell(t: ExportTable): string | undefined {
   return t.rows[0]?.[at]
 }
 
+// Only the fields monthTable / searchTable read; the casts keep the fixtures short.
+const movOf = (over: Partial<Movimiento>) =>
+  ({ source: 'cuota', date: '2026-02-10T00:00:00Z', description: 'Perfume', category: '', merchant: '', cardName: '', number: 1,
+    total: 1, status: 'pendiente', amount: '45000', references: [], note: '', splits: [], ...over }) as unknown as Movimiento
+const hitOf = (expense: Partial<ExpenseHit['expense']>, over: Partial<ExpenseHit> = {}) =>
+  ({ expense: { date: '2026-02-10T00:00:00Z', description: 'Perfume', merchant: '', category: '', installmentsTotal: 1,
+    installmentAmount: '45000', note: '', ...expense }, cardName: '', paidCount: 0, total: '45000', firstPeriod: '2026-02',
+    lastPeriod: '2026-02', tags: [], references: [], splits: [], ...over }) as unknown as ExpenseHit
+const month = (...movimientos: Movimiento[]) => ({ period: '2026-02', movimientos }) as unknown as MonthlySummary
+
 describe('the note column', () => {
   it('is exported with the month', () => {
-    // Only the fields monthTable reads; the cast keeps the fixture short.
-    const mov = { source: 'cuota', date: '2026-02-10T00:00:00Z', description: 'Perfume', category: '', merchant: '',
-      cardName: '', number: 1, total: 1, status: 'pendiente', amount: '45000', references: [], note: 'Regalo Cami' } as unknown as Movimiento
-    const summary = { period: '2026-02', movimientos: [mov] } as unknown as MonthlySummary
-    expect(noteCell(monthTable(summary))).toBe('Regalo Cami')
+    expect(noteCell(monthTable(month(movOf({ note: 'Regalo Cami' }))))).toBe('Regalo Cami')
   })
 
   it('is exported with a search', () => {
-    // Only the fields searchTable reads; the cast keeps the fixture short.
-    const hit = { expense: { date: '2026-02-10T00:00:00Z', description: 'Perfume', merchant: '', category: '',
-      installmentsTotal: 1, installmentAmount: '45000', note: 'Regalo Cami' }, cardName: '', paidCount: 0, total: '45000',
-      firstPeriod: '2026-02', lastPeriod: '2026-02', tags: [], references: [] } as unknown as ExpenseHit
-    expect(noteCell(searchTable([hit]))).toBe('Regalo Cami')
+    expect(noteCell(searchTable([hitOf({ note: 'Regalo Cami' })]))).toBe('Regalo Cami')
+  })
+})
+
+describe('the category column of a split expense', () => {
+  const categoryCell = (t: ExportTable) => t.rows[0]?.[t.columns.findIndex((c) => c.title === 'Categoría')]
+
+  it('names each category with its part of the month’s cuota', () => {
+    const split = movOf({ category: 'Comida', splits: [{ category: 'Comida', total: '6000' }, { category: 'Farmacia', total: '4000' }] })
+    expect(categoryCell(monthTable(month(split)))).toBe(`Comida ${formatCLP('6000')} · Farmacia ${formatCLP('4000')}`)
+    expect(categoryCell(monthTable(month(movOf({ category: 'Comida' }))))).toBe('Comida')
+  })
+
+  it('names each category with its part of the purchase in a search', () => {
+    const hit = hitOf({ category: 'Hogar' }, { splits: [{ category: 'Hogar', amount: '20000' }, { category: 'Regalos', amount: '10000' }] })
+    expect(categoryCell(searchTable([hit]))).toBe(`Hogar ${formatCLP('20000')} · Regalos ${formatCLP('10000')}`)
   })
 })
 

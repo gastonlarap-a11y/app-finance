@@ -34,6 +34,7 @@ function hit(id: number): ExpenseHit {
     paidCount: 0,
     tags: [],
     references: [],
+    splits: [],
   }
 }
 

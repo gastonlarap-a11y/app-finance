@@ -28,6 +28,7 @@ import {
   type MonthlySummary,
   type Movimiento,
   type OpResult,
+  type SplitInput,
 } from '@/services/finance'
 import { periodAtom, quickAddAtom } from '@/atoms/finance'
 import { useInvalidate, useVersion } from '@/atoms/refresh'
@@ -45,6 +46,7 @@ import {
   Button,
   Callout,
   ExpenseNote,
+  SplitShares,
   ColorDot,
   ConfirmAction,
   ConfirmDialog,
@@ -114,7 +116,7 @@ export function MonthView() {
     }
   })
 
-  const [editing, setEditing] = useState<Expense | null>(null)
+  const [editing, setEditing] = useState<{ expense: Expense; splits: SplitInput[] } | null>(null)
   const [deleting, setDeleting] = useState<Movimiento | null>(null)
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
   const [filterCategory, setFilterCategory] = useState('')
@@ -176,14 +178,19 @@ export function MonthView() {
     if (!failed(await FinanceService.DeleteExpense(expenseId))) invalidate('ledger', 'imports')
   }
 
-  function editExpense(expenseId: number) {
+  // The form edits a split with its stored parts (sums of the whole purchase,
+  // not this month's cuota shares), so they are read before it opens.
+  async function editExpense(expenseId: number) {
     const exp = expenses.find((e) => e.id === expenseId)
-    if (exp) setEditing(exp)
+    if (!exp) return
+    const splits = await FinanceService.GetExpenseSplits(expenseId)
+    if (!failed(splits)) setEditing({ expense: exp, splits: splits.data ?? [] })
   }
 
   function rowActions(m: Movimiento): MenuAction[] {
     return [
-      { label: 'Editar', icon: Pencil, onSelect: () => editExpense(m.expenseId) },
+      // void: a rejected read reaches the app-wide unhandled-rejection toast (lib/unhandled).
+      { label: 'Editar', icon: Pencil, onSelect: () => void editExpense(m.expenseId) },
       { label: 'Registrar reembolso', icon: Undo2, onSelect: () => setRefundFor(m) },
       { label: 'Me deben parte', icon: Users, onSelect: () => setOwedFor(m) },
       ...(m.total > 1 && m.status !== STATUS_PAGADO
@@ -197,7 +204,9 @@ export function MonthView() {
 
   // Built from the movimientos themselves (not summary.porTarjeta) so a card that
   // was since soft-deleted still shows up as a filter option for its past charges.
-  const movCategories = Array.from(new Set(summary.movimientos.map((m) => m.category))).sort()
+  // A split row is listed (and found) under each of its parts' categories.
+  const categoriesOf = (m: Movimiento) => (m.splits.length > 0 ? m.splits.map((s) => s.category) : [m.category])
+  const movCategories = Array.from(new Set(summary.movimientos.flatMap(categoriesOf))).sort()
   const movCards = Array.from(
     new Map(
       summary.movimientos
@@ -210,7 +219,7 @@ export function MonthView() {
 
   const filtering = filterCategory !== '' || filterCardId !== ''
   const filteredMovs = summary.movimientos.filter((m) => {
-    if (filterCategory && m.category !== filterCategory) return false
+    if (filterCategory && !categoriesOf(m).includes(filterCategory)) return false
     if (filterCardId !== '' && m.cardId !== filterCardId) return false
     return true
   })
@@ -429,7 +438,12 @@ export function MonthView() {
           cards={summary.porTarjeta.map((t) => t.card)}
           categories={categories}
           merchants={merchants}
-          target={{ mode: 'edit', expense: editing, tags: summary.movimientos.find((m) => m.expenseId === editing.id)?.tags ?? [] }}
+          target={{
+            mode: 'edit',
+            expense: editing.expense,
+            tags: summary.movimientos.find((m) => m.expenseId === editing.expense.id)?.tags ?? [],
+            splits: editing.splits,
+          }}
           onClose={() => setEditing(null)}
           onSaved={reload}
         />
@@ -520,6 +534,7 @@ function MovementRow({
           <div className="min-w-0">
             <span className="line-clamp-2 max-w-[16rem] font-medium text-fg">{m.description}</span>
             <ExpenseNote text={m.note} />
+            <SplitShares shares={m.splits.map((s) => ({ category: s.category, amount: s.total }))} />
             <BankDescription text={m.bankDescription} />
             <CuotaProgress m={m} />
             {m.currency !== '' && <span className="block text-[11px] text-fg-subtle">{formatAmount(m.originalAmount, m.currency)} en total</span>}
@@ -529,7 +544,9 @@ function MovementRow({
         </div>
       </td>
       <td className={`${tbl.td} hidden text-fg-muted @xl:table-cell`}>
-        <span className="line-clamp-2 max-w-[10rem] break-words">{m.category}</span>
+        <span className="line-clamp-2 max-w-[10rem] break-words">
+          {m.splits.length > 0 ? m.splits.map((s) => s.category).join(' · ') : m.category}
+        </span>
       </td>
       <td className={`${tbl.td} hidden text-fg-muted @4xl:table-cell`}>
         <span className="line-clamp-2 max-w-[10rem] break-words">{m.merchant || '—'}</span>

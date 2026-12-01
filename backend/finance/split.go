@@ -90,6 +90,49 @@ func (s *FinanceService) SetExpenseSplits(ctx context.Context, expenseID int64, 
 	return OpResult{}
 }
 
+// GetExpenseSplits returns the parts of a live expense of the active user, in
+// order (empty when it is not split): what the expense form edits.
+func (s *FinanceService) GetExpenseSplits(ctx context.Context, expenseID int64) ExpenseSplitsResult {
+	uid := s.uid()
+	exists, err := s.db.NewSelect().Model((*Expense)(nil)).Where("id = ? AND user_id = ?", expenseID, uid).Exists(ctx)
+	if err != nil {
+		return ExpenseSplitsResult{Error: internalErr(err)}
+	}
+	if !exists {
+		return ExpenseSplitsResult{Error: shared.NewError(shared.ErrNotFound, "gasto no encontrado")}
+	}
+	parts, err := splitPartsByExpense(ctx, s.db, uid, []int64{expenseID})
+	if err != nil {
+		return ExpenseSplitsResult{Error: internalErr(err)}
+	}
+	return ExpenseSplitsResult{Data: orEmpty(parts[expenseID])}
+}
+
+// splitPartsByExpense loads the parts of the given expenses, keyed by expense,
+// as the form and the search show them.
+func splitPartsByExpense(ctx context.Context, idb bun.IDB, uid int64, ids []int64) (map[int64][]SplitInput, error) {
+	out := map[int64][]SplitInput{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []ExpenseSplit
+	if err := idb.NewSelect().Model(&rows).Where("user_id = ? AND expense_id IN (?)", uid, bun.List(ids)).
+		Order("expense_id ASC", "position ASC").Scan(ctx); err != nil {
+		return nil, fmt.Errorf("expense splits: %w", err)
+	}
+	for _, r := range rows {
+		out[r.ExpenseID] = append(out[r.ExpenseID], SplitInput{Category: r.Category, Amount: r.Amount.String()})
+	}
+	return out, nil
+}
+
+func orEmpty(parts []SplitInput) []SplitInput {
+	if parts == nil {
+		return []SplitInput{}
+	}
+	return parts
+}
+
 func validSplits(uid int64, ex *Expense, parts []SplitInput) ([]ExpenseSplit, *shared.AppError) {
 	if len(parts) < minSplitParts || len(parts) > maxSplitParts {
 		return nil, shared.NewError(shared.ErrValidation, fmt.Sprintf("divide el gasto en %d a %d partes", minSplitParts, maxSplitParts))

@@ -43,6 +43,8 @@ export type {
   ExpenseResult,
   ExpenseSearch,
   ExpenseSearchResult,
+  ExpenseSplitsResult,
+  SplitInput,
   ForecastMonth,
   ForecastResult,
   CashFlow,
