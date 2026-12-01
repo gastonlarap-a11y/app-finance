@@ -386,7 +386,13 @@ token's size, and go-keyring's macOS items are readable by any process of the sa
 
 config.toml is the source of truth. Environment variables override individual keys at runtime (useful for CI/testing).
 Edit `config.toml` (gitignored) — copy from `config.example.toml`.
-Loader: `backend/shared/config/config.go`.
+Loader: `backend/shared/config/config.go`. A malformed file stops the app with a native dialog
+(`config.Load` returns the error; `main.go` shows it right after `application.New`): running on
+the defaults instead could open, and back up, another empty database.
+
+User prefs (`backend/shared/prefs`, `prefs.json` in the app-support folder) are written only
+through `prefs.UpdateErr`/`prefs.Update`, which serialize every read-modify-write with one mutex:
+bound calls and background work (backup runner, reminders) update different fields at once.
 
 ## 6. Error Handling
 
@@ -395,6 +401,12 @@ Loader: `backend/shared/config/config.go`.
 - **Business errors** (validation, not-found, conflict): return a concrete Result
   struct with `*shared.AppError` set → the promise resolves; the frontend
   checks `result.error`. Codes live in `backend/shared/errors.go`.
+- **Frontend**: a rejected load becomes its view's `QueryError` (`useQuery`). A rejection nothing
+  caught — typically a save whose handler only has `try/finally` — reaches the global
+  `unhandledrejection` listener (`lib/unhandled.ts`, both targets): a toast plus a line in the log
+  (`DiagnosticsService.ReportError`; the console on the web), and the app keeps running. Only a
+  startup failure replaces the app with a fatal screen (`main.tsx`): `start()` itself failing, or
+  the web engine's `whenEngineReady()` rejecting with the stage that broke.
 
 ## 7. Logging
 

@@ -1,5 +1,5 @@
 import React from 'react'
-import { reportRenderError } from '@/services/diagnostics'
+import { reportError } from '@/services/diagnostics'
 import { FatalScreen } from './FatalScreen'
 
 interface Props {
@@ -18,7 +18,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   override componentDidCatch(error: Error) {
     console.error('ErrorBoundary caught a render error:', error)
-    reportRenderError(error.message, error.stack ?? '').catch((err: unknown) => {
+    reportError(`render error: ${error.message}`, error.stack ?? '').catch((err: unknown) => {
       console.error('could not report the render error:', err)
     })
   }

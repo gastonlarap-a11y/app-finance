@@ -52,7 +52,8 @@ func main() {
 	// app being replaced is still shutting down.
 	updater.HandleHelperMode()
 
-	cfg := config.MustLoad()
+	// A malformed config.toml is reported below, once the app can show a dialog.
+	cfg, cfgErr := config.Load()
 	logger.Setup(cfg.LogLevel, cfg.LogDir())
 
 	appName := cfg.DisplayName
@@ -108,6 +109,12 @@ func main() {
 			}
 		},
 	})
+
+	// After New (a second copy has already exited) and before the database: the
+	// defaults Load fell back to could point at another, empty one.
+	if cfgErr != nil {
+		exitWithDialog(app, cfg.LogDir(), "No se pudo leer config.toml", cfgErr)
+	}
 
 	// Opening a missing file creates an empty DB. When a DB folder was chosen but
 	// holds no DB (an unsynced cloud folder, an unplugged drive), that empty DB

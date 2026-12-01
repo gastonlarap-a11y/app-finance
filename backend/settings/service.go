@@ -100,9 +100,7 @@ func (s *Service) ApplyDBFolder(ctx context.Context, path string) ApplyFolderRes
 			return ApplyFolderResult{Error: shared.NewError(shared.ErrInternal, "no se pudo copiar la BD: "+err.Error())}
 		}
 	}
-	p := prefs.Load(s.appName)
-	p.DBFolder = path
-	if err := prefs.Save(s.appName, p); err != nil {
+	if err := prefs.UpdateErr(s.appName, func(p *prefs.Prefs) { p.DBFolder = path }); err != nil {
 		return ApplyFolderResult{Error: shared.NewError(shared.ErrInternal, err.Error())}
 	}
 	return ApplyFolderResult{Path: path, NeedsRestart: !sameAsCurrent}
@@ -149,23 +147,21 @@ func (s *Service) SetDriveFolderName(ctx context.Context, name string) OpResult 
 	if name == "" {
 		name = prefs.DefaultDriveFolder
 	}
-	p := prefs.Load(s.appName)
-	if p.DriveFolderName != name {
-		p.DriveFolderName = name
-		// reset cached ids so the next backup creates/finds the new folder
-		p.DriveFolderID = ""
-		p.DriveFileID = ""
-	}
-	if err := prefs.Save(s.appName, p); err != nil {
+	if err := prefs.UpdateErr(s.appName, func(p *prefs.Prefs) {
+		if p.DriveFolderName != name {
+			p.DriveFolderName = name
+			// reset cached ids so the next backup creates/finds the new folder
+			p.DriveFolderID = ""
+			p.DriveFileID = ""
+		}
+	}); err != nil {
 		return OpResult{Error: shared.NewError(shared.ErrInternal, err.Error())}
 	}
 	return OpResult{}
 }
 
 func (s *Service) SetBackupOnClose(ctx context.Context, enabled bool) OpResult {
-	p := prefs.Load(s.appName)
-	p.BackupOnClose = enabled
-	if err := prefs.Save(s.appName, p); err != nil {
+	if err := prefs.UpdateErr(s.appName, func(p *prefs.Prefs) { p.BackupOnClose = enabled }); err != nil {
 		return OpResult{Error: shared.NewError(shared.ErrInternal, err.Error())}
 	}
 	return OpResult{}
@@ -173,10 +169,10 @@ func (s *Service) SetBackupOnClose(ctx context.Context, enabled bool) OpResult {
 
 // SetOAuthClient lets a user paste their own OAuth client (fallback when none is baked in).
 func (s *Service) SetOAuthClient(ctx context.Context, clientID, clientSecret string) OpResult {
-	p := prefs.Load(s.appName)
-	p.OAuthClientID = strings.TrimSpace(clientID)
-	p.OAuthClientSecret = strings.TrimSpace(clientSecret)
-	if err := prefs.Save(s.appName, p); err != nil {
+	if err := prefs.UpdateErr(s.appName, func(p *prefs.Prefs) {
+		p.OAuthClientID = strings.TrimSpace(clientID)
+		p.OAuthClientSecret = strings.TrimSpace(clientSecret)
+	}); err != nil {
 		return OpResult{Error: shared.NewError(shared.ErrInternal, err.Error())}
 	}
 	return OpResult{}

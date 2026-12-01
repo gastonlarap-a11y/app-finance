@@ -1,7 +1,7 @@
 package config
 
 import (
-	"log/slog"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -35,19 +35,26 @@ func defaults() Config {
 	}
 }
 
-// MustLoad loads configuration and never returns nil.
-// config.toml is the source of truth; environment variables override individual keys.
-func MustLoad() *Config {
+// Load reads the configuration and never returns nil. config.toml is the source
+// of truth; environment variables override individual keys. A malformed
+// config.toml comes back as an error together with the defaults (plus env
+// overrides), so main can still log and show a native dialog before exiting —
+// it must not run on them: they could point at another, empty database.
+func Load() (*Config, error) {
 	cfg := defaults()
-	if _, err := os.Stat("config.toml"); err == nil {
-		if _, derr := toml.DecodeFile("config.toml", &cfg); derr != nil {
-			slog.Error("failed to parse config.toml", "err", derr)
-			os.Exit(1)
+	var loadErr error
+	if _, err := os.Stat(configFile); err == nil {
+		if _, err := toml.DecodeFile(configFile, &cfg); err != nil {
+			cfg = defaults() // a partly decoded file must not steer the error path
+			loadErr = fmt.Errorf("%s: %w", configFile, err)
 		}
 	}
 	overrideFromEnv(&cfg)
-	return &cfg
+	return &cfg, loadErr
 }
+
+// configFile is read from the working directory (development runs).
+const configFile = "config.toml"
 
 func overrideFromEnv(cfg *Config) {
 	if v := os.Getenv("DISPLAY_NAME"); v != "" {
