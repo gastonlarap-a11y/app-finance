@@ -14,6 +14,7 @@ const account = (conciliacion: AccountView['conciliacion'] = null): AccountView 
   openingPeriod: '2026-07',
   receivesSalary: false,
   createdAt: '',
+  startBalance: '10000',
   balance: '2100000',
   ingresos: '0',
   gastos: '0',
@@ -49,6 +50,22 @@ beforeEach(() => {
   state.cards = []
   state.saved = []
   state.deleted = []
+})
+
+describe('account balances in the Resumen panel', () => {
+  it('shows where the month started and its estimated close', async () => {
+    state.accounts = [account()]
+    await render(<AccountBalancesPanel period="2999-01" />)
+    await expect.element(page.getByText(`Inicio del mes ${formatCLP('10000')}`)).toBeVisible()
+    await expect.element(page.getByText('Al cierre (estimado)')).toBeVisible()
+    await expect.element(page.getByText(formatCLP('2100000'))).toBeVisible()
+  })
+
+  it('calls a past month’s close by its name', async () => {
+    state.accounts = [account()]
+    await render(<AccountBalancesPanel period="2026-08" />)
+    await expect.element(page.getByText('Al cierre', { exact: true })).toBeVisible()
+  })
 })
 
 describe('account reconciliation from the Resumen panel', () => {

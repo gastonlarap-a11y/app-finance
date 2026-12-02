@@ -132,6 +132,79 @@ func TestACardChargeLeavesTheAccountWhenMarkedPaid(t *testing.T) {
 	}
 }
 
+// A card whose latest statements the user all marked paid within their own
+// month is paid that way: October's pending statement is expected to leave the
+// account in October, not when the bank says it is due. A payment day set by
+// hand wins over what is learned.
+func TestAPendingStatementFollowsTheLearnedPaymentHabit(t *testing.T) {
+	const pendingInNovember, paidInOctober = "600000", "500000"
+	tests := []struct {
+		name       string
+		paidOn     map[string]string // statement month → day its cuota was marked paid
+		paymentDay *int
+		octClose   string // Itaú at October's close
+		octOwed    string // what the card owed then ("" = nothing)
+	}{
+		{"three statements paid in their own month", map[string]string{"2026-07": "2026-07-28", "2026-08": "2026-08-28", "2026-09": "2026-09-28"}, nil, paidInOctober, ""},
+		{"an older late one falls outside the latest three", map[string]string{"2026-06": "2026-07-05", "2026-07": "2026-07-28", "2026-08": "2026-08-28", "2026-09": "2026-09-28"}, nil, paidInOctober, ""},
+		{"two statements are enough", map[string]string{"2026-08": "2026-08-28", "2026-09": "2026-09-28"}, nil, paidInOctober, ""},
+		{"one of the latest paid the month after: no habit", map[string]string{"2026-08": "2026-09-05", "2026-09": "2026-09-28"}, nil, pendingInNovember, "100000"},
+		{"a single statement is not a habit", map[string]string{"2026-09": "2026-09-28"}, nil, pendingInNovember, "100000"},
+		{"nothing marked paid", nil, nil, pendingInNovember, "100000"},
+		{"a payment day set by hand wins", map[string]string{"2026-07": "2026-07-28", "2026-08": "2026-08-28", "2026-09": "2026-09-28"}, new(5), pendingInNovember, "100000"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			s := newTestService(t)
+			itau := s.CreateAccount(ctx, "Itaú", "corriente", "1000000", "2026-06", false)
+			mustOK(t, "CreateAccount", itau.Error)
+			card := s.CreateCard(ctx, "Itaú Mastercard", "2000000", 24, "1234")
+			mustOK(t, "CreateCard", card.Error)
+			mustOK(t, "SetCardAccount", s.SetCardAccount(ctx, card.Data.ID, &itau.Data.ID).Error)
+			if tt.paymentDay != nil {
+				mustOK(t, "SetCardPaymentDay", s.SetCardPaymentDay(ctx, card.Data.ID, tt.paymentDay).Error)
+			}
+			for _, month := range []string{"2026-06", "2026-07", "2026-08", "2026-09", "2026-10"} {
+				buy := s.CreateExpense(ctx, month+"-10", "Compra "+month, "", "", &card.Data.ID, KindUnico, "100000", 1)
+				mustOK(t, "CreateExpense", buy.Error)
+				if day, ok := tt.paidOn[month]; ok {
+					markedPaidOn(t, s, buy.Data.ID, day)
+				}
+			}
+
+			wantMoney(t, "October close", accountByName(t, s, "2026-10", "Itaú").Balance, tt.octClose)
+			owed, ok := cardOwed(t, s, "2026-10", card.Data.ID)
+			if got := map[bool]string{true: owed.Owed.String(), false: ""}[ok]; got != tt.octOwed {
+				t.Fatalf("owed at October's close = %q, want %q", got, tt.octOwed)
+			}
+		})
+	}
+}
+
+// An account's month starts from the previous month's close: the real one
+// where it was reconciled.
+func TestAccountStartBalanceIsThePreviousClose(t *testing.T) {
+	ctx := t.Context()
+	s := newTestService(t)
+	itau := s.CreateAccount(ctx, "Itaú", "corriente", "100000", "2026-10", false)
+	mustOK(t, "CreateAccount", itau.Error)
+	spend := s.CreateExpense(ctx, "2026-11-05", "Feria", "", "", nil, KindUnico, "30000", 1)
+	mustOK(t, "CreateExpense", spend.Error)
+	mustOK(t, "SetExpenseAccount", s.SetExpenseAccount(ctx, spend.Data.ID, &itau.Data.ID).Error)
+
+	oct := accountByName(t, s, "2026-10", "Itaú")
+	wantMoney(t, "October start (opening balance)", oct.StartBalance, "100000")
+	nov := accountByName(t, s, "2026-11", "Itaú")
+	wantMoney(t, "November start", nov.StartBalance, "100000")
+	wantMoney(t, "November close", nov.Balance, "70000")
+
+	mustOK(t, "SetAccountReconciliation", s.SetAccountReconciliation(ctx, itau.Data.ID, "2026-11", "10000").Error)
+	dec := accountByName(t, s, "2026-12", "Itaú")
+	wantMoney(t, "December start (reconciled November)", dec.StartBalance, "10000")
+	wantMoney(t, "December close", dec.Balance, "10000")
+}
+
 // A fixed charge on a card marked paid in its own month leaves the account then.
 func TestAFixedCardChargeLeavesTheAccountWhenMarkedPaid(t *testing.T) {
 	ctx := t.Context()

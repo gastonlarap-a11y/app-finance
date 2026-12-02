@@ -13,6 +13,7 @@ const account = (id: number, name: string, receivesSalary = false): AccountView 
   openingPeriod: '2026-09',
   receivesSalary,
   createdAt: '',
+  startBalance: '0',
   balance: '0',
   ingresos: '0',
   gastos: '0',

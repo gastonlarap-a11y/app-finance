@@ -43,6 +43,9 @@ var accountKinds = []string{"corriente", "vista", "digital", "efectivo", "ahorro
 // balance when the month is reconciled for this account (nil otherwise).
 type AccountView struct {
 	Account
+	// StartBalance is the balance the month starts from: the previous month's
+	// close (its real one where reconciled).
+	StartBalance types.Decimal         `json:"startBalance"`
 	Balance      types.Decimal         `json:"balance"`
 	Ingresos     types.Decimal         `json:"ingresos"`
 	Gastos       types.Decimal         `json:"gastos"`
@@ -302,11 +305,14 @@ func (s *FinanceService) accountsSummary(ctx context.Context, uid int64, period 
 		return cmp.Or(strings.Compare(a.Name, b.Name), cmp.Compare(a.CardID, b.CardID))
 	})
 	for _, a := range accs {
-		v := AccountView{Account: a, Balance: types.Zero(), Ingresos: types.Zero(), Gastos: types.Zero(),
-			TransferIn: types.Zero(), TransferOut: types.Zero()}
+		v := AccountView{Account: a, StartBalance: types.Zero(), Balance: types.Zero(), Ingresos: types.Zero(),
+			Gastos: types.Zero(), TransferIn: types.Zero(), TransferOut: types.Zero()}
 		if a.OpeningPeriod <= period {
 			start, balance, here := accountStart(a, recs[a.ID], period)
 			for m := start; m <= period; m = addMonths(m, 1) {
+				if m == period {
+					v.StartBalance = balance
+				}
 				f := flows[a.ID][m]
 				balance = balance.Add(f.in).Sub(f.out).Add(f.tin).Sub(f.tout)
 			}

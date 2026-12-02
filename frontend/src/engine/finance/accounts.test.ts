@@ -122,6 +122,43 @@ describe('pago de la tarjeta', () => {
     expect((await itauAt('2026-09')).balance).toBe('900000')
   })
 
+  // Mirror of TestAPendingStatementFollowsTheLearnedPaymentHabit.
+  const habit = { '2026-07': '2026-07-28', '2026-08': '2026-08-28', '2026-09': '2026-09-28' }
+  it.each<[string, Record<string, string>, number | null, string, string]>([
+    ['tres estados pagados en su mes', habit, null, '500000', ''],
+    ['uno antiguo tardío queda fuera de los tres últimos', { '2026-06': '2026-07-05', ...habit }, null, '500000', ''],
+    ['dos estados bastan', { '2026-08': '2026-08-28', '2026-09': '2026-09-28' }, null, '500000', ''],
+    ['uno de los últimos pagado al mes siguiente: sin hábito', { '2026-08': '2026-09-05', '2026-09': '2026-09-28' }, null, '600000', '100000'],
+    ['un solo estado no es hábito', { '2026-09': '2026-09-28' }, null, '600000', '100000'],
+    ['nada marcado pagado', {}, null, '600000', '100000'],
+    ['el día de pago configurado gana', habit, 5, '600000', '100000'],
+  ])('lo pendiente sigue el hábito de pago aprendido (%s)', async (_name, paidOn, paymentDay, octClose, octOwed) => {
+    const itau = (await finance.CreateAccount('Itaú', 'corriente', '1000000', '2026-06', false)).data!
+    const card = (await finance.CreateCard('Itaú Mastercard', '2000000', 24, '1234')).data!
+    expect((await finance.SetCardAccount(card.id, itau.id)).error).toBeUndefined()
+    if (paymentDay !== null) expect((await finance.SetCardPaymentDay(card.id, paymentDay)).error).toBeUndefined()
+    for (const month of ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10']) {
+      const buy = (await finance.CreateExpense(`${month}-10`, `Compra ${month}`, '', '', card.id, 'unico', '100000', 1)).data!
+      const day = paidOn[month]
+      if (day === undefined) continue
+      const cuota = (await finance.MonthlySummary(month)).data!.movimientos.find((m) => m.expenseId === buy.id)!
+      expect((await finance.SetInstallmentPaid(cuota.installmentId, true)).error).toBeUndefined()
+      db.exec('UPDATE installments SET paid_at = ? WHERE id = ?', [`${day} 12:00:00+00:00`, cuota.installmentId])
+    }
+    expect((await itauAt('2026-10')).balance).toBe(octClose)
+    expect((await owedOf('2026-10', card.id))?.owed ?? '').toBe(octOwed)
+  })
+
+  it('el mes de cada cuenta parte del cierre anterior (el real si se concilió)', async () => {
+    const itau = (await finance.CreateAccount('Itaú', 'corriente', '100000', '2026-10', false)).data!
+    const spend = (await finance.CreateExpense('2026-11-05', 'Feria', '', '', null, 'unico', '30000', 1)).data!
+    expect((await finance.SetExpenseAccount(spend.id, itau.id)).error).toBeUndefined()
+    expect(await itauAt('2026-10')).toMatchObject({ startBalance: '100000', balance: '100000' })
+    expect(await itauAt('2026-11')).toMatchObject({ startBalance: '100000', balance: '70000' })
+    expect((await finance.SetAccountReconciliation(itau.id, '2026-11', '10000')).error).toBeUndefined()
+    expect(await itauAt('2026-12')).toMatchObject({ startBalance: '10000', balance: '10000' })
+  })
+
   it('un gasto fijo con tarjeta pagado en su mes sale ese mes', async () => {
     const itau = (await finance.CreateAccount('Itaú', 'corriente', '100000', '2026-08', false)).data!
     const card = (await finance.CreateCard('Itaú Mastercard', '2000000', 24, '1234')).data!

@@ -50,6 +50,7 @@ export interface Account {
 }
 
 export interface AccountView extends Account {
+  startBalance: string // the month starts from it: the previous close (the real one where reconciled)
   balance: string // at the close of the month asked for (always the computed one)
   ingresos: string // that month
   gastos: string // that month
