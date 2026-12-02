@@ -2,6 +2,7 @@ package finance
 
 import (
 	"testing"
+	"time"
 
 	"github.com/gastonlarap-a11y/app-finance/backend/shared"
 )
@@ -72,6 +73,90 @@ func TestCardChargesLeaveTheAccountWhenTheStatementIsPaid(t *testing.T) {
 	if owed, _ := cardOwed(t, s, "2026-09", card.Data.ID); owed.Owed.String() != "110000" || owed.PaymentPeriod != "2026-10" {
 		t.Fatalf("owed at September's close = %+v, want August's statement due in 2026-10", owed)
 	}
+}
+
+// markedPaidOn marks expense's only cuota paid as if on `day` (local time):
+// SetInstallmentPaid stamps the current time, which a test cannot choose.
+func markedPaidOn(t *testing.T, s *FinanceService, expenseID int64, day string) {
+	t.Helper()
+	inst := cuotas(t, s, expenseID)[0]
+	mustOK(t, "SetInstallmentPaid", s.SetInstallmentPaid(t.Context(), inst.ID, true).Error)
+	at, err := time.ParseInLocation(time.DateOnly, day, time.Local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.NewUpdate().Model((*Installment)(nil)).Set("paid_at = ?", at.Add(20*time.Hour)).
+		Where("id = ?", inst.ID).Exec(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A card charge the user marked paid left the account when they marked it —
+// the salary at the end of the month pays the statement right after the cutoff
+// — but never before it was billed nor after its statement's due month.
+func TestACardChargeLeavesTheAccountWhenMarkedPaid(t *testing.T) {
+	tests := []struct {
+		name     string
+		paidOn   string // "" = still pending
+		augClose string // Itaú at August's close
+		augOwed  string // what the card owed then ("" = nothing)
+	}{
+		{"paid on the 28th, after the 24th cutoff: in August", "2026-08-28", "900000", ""},
+		{"pending: when the statement is due, in September", "", "1000000", "100000"},
+		{"marked paid in November: still September, its due month", "2026-11-15", "1000000", "100000"},
+		{"marked paid before it was billed: August, its billing month", "2026-07-30", "900000", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			s := newTestService(t)
+			itau := s.CreateAccount(ctx, "Itaú", "corriente", "1000000", "2026-08", false)
+			mustOK(t, "CreateAccount", itau.Error)
+			card := s.CreateCard(ctx, "Itaú Mastercard", "2000000", 24, "1234")
+			mustOK(t, "CreateCard", card.Error)
+			mustOK(t, "SetCardAccount", s.SetCardAccount(ctx, card.Data.ID, &itau.Data.ID).Error)
+			buy := s.CreateExpense(ctx, "2026-08-10", "Zapatillas", "", "", &card.Data.ID, KindUnico, "100000", 1)
+			mustOK(t, "CreateExpense", buy.Error)
+			if tt.paidOn != "" {
+				markedPaidOn(t, s, buy.Data.ID, tt.paidOn)
+			}
+
+			wantMoney(t, "August close", accountByName(t, s, "2026-08", "Itaú").Balance, tt.augClose)
+			owed, ok := cardOwed(t, s, "2026-08", card.Data.ID)
+			if got := map[bool]string{true: owed.Owed.String(), false: ""}[ok]; got != tt.augOwed {
+				t.Fatalf("owed at August's close = %q, want %q", got, tt.augOwed)
+			}
+			// Paid either way by September's close: the balance agrees from then on.
+			wantMoney(t, "September close", accountByName(t, s, "2026-09", "Itaú").Balance, "900000")
+		})
+	}
+}
+
+// A fixed charge on a card marked paid in its own month leaves the account then.
+func TestAFixedCardChargeLeavesTheAccountWhenMarkedPaid(t *testing.T) {
+	ctx := t.Context()
+	s := newTestService(t)
+	itau := s.CreateAccount(ctx, "Itaú", "corriente", "100000", "2026-08", false)
+	mustOK(t, "CreateAccount", itau.Error)
+	card := s.CreateCard(ctx, "Itaú Mastercard", "2000000", 24, "1234")
+	mustOK(t, "CreateCard", card.Error)
+	mustOK(t, "SetCardAccount", s.SetCardAccount(ctx, card.Data.ID, &itau.Data.ID).Error)
+	fe := s.CreateFixedExpense(ctx, "Netflix", "", &card.Data.ID, "2026-08", "10000", 1, CurrencyCLP)
+	mustOK(t, "CreateFixedExpense", fe.Error)
+	wantMoney(t, "August close, unpaid", accountByName(t, s, "2026-08", "Itaú").Balance, "100000")
+
+	mustOK(t, "SetFixedExpensePaid", s.SetFixedExpensePaid(ctx, fe.Data.ID, "2026-08", true).Error)
+	at := time.Date(2026, 8, 28, 20, 0, 0, 0, time.Local)
+	if _, err := s.db.NewUpdate().Model((*FixedExpensePayment)(nil)).Set("paid_at = ?", at).
+		Where("fixed_expense_id = ? AND period = ?", fe.Data.ID, "2026-08").Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantMoney(t, "August close, paid on the 28th", accountByName(t, s, "2026-08", "Itaú").Balance, "90000")
+	if owed, ok := cardOwed(t, s, "2026-08", card.Data.ID); ok {
+		t.Fatalf("owed = %+v, want nothing: paid within the month", owed)
+	}
+	// September's Netflix is still pending: paid in October.
+	wantMoney(t, "September close", accountByName(t, s, "2026-09", "Itaú").Balance, "90000")
 }
 
 func TestSetCardPaymentDayValidation(t *testing.T) {

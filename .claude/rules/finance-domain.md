@@ -55,7 +55,10 @@ Each rule holds in Go and in the web engine alike (Go⇄TS parity: `AGENTS.md`).
   reconciliation (`accountreconciliation.go`) only restarts one account's balance. A receivable
   settles as a refund (`insertRefund`), a foreign-currency purchase keeps its pesos in
   `installment_amount`. None of them adds a monthly flow to `flowsBetween`. In the accounts view
-  only, what goes on a card leaves its account in the statement's payment month (`cardpayment.go`).
+  only, what goes on a card leaves its account when it was paid (`cardpayment.go` `paymentPeriod`):
+  a cuota or fixed charge marked paid in the month of its `paid_at` (local time), clamped between
+  its billing month and its statement's due month; an unpaid one in the due month (imported «pagar
+  hasta», else the card's payment day, else the month after the cutoff).
 - **An expense's note is the user's words** (`expenses.note`, ≤ 500 characters): only
   `SetExpenseNote` writes it — `UpdateExpense` and the bank merge (`mergeIntoExpense`) list their
   columns and never touch it; search matches it like the description (`fold`).
