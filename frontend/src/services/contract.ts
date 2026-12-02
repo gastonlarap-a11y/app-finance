@@ -545,7 +545,10 @@ export interface ExpenseHit {
   paidCount: number
   tags: string[]
   references: string[] // the bank's codes for it, one per statement
+  splits: SplitInput[] // its parts when divided between categories; [] otherwise
 }
+
+export type ExpenseSplitsResult = Result<SplitInput[]>
 
 export interface ExpenseSearch {
   items: ExpenseHit[]
@@ -1134,6 +1137,7 @@ export interface FinanceServiceContract {
   // Divides an expense between 2–10 categories whose amounts add up to its
   // total; [] undoes the split. The expense takes its largest part's category.
   SetExpenseSplits(expenseID: number, parts: SplitInput[]): Promise<OpResult>
+  GetExpenseSplits(expenseID: number): Promise<ExpenseSplitsResult>
   ListTags(): Promise<TagView[]>
   RenameTag(id: number, name: string): Promise<OpResult>
   DeleteTag(id: number): Promise<OpResult>

@@ -292,6 +292,7 @@ describe('aislamiento en escrituras por id y lecturas agregadas', () => {
           { category: 'b', amount: '1' },
         ]),
       () => finance.SetExpenseSplits(expense.data!.id, []),
+      () => finance.GetExpenseSplits(expense.data!.id),
       () => finance.SetInstallmentAmount(cuotaID, '1'),
       () => finance.SetFixedExpenseDueDay(fe.data!.id, null),
       () => finance.DeleteFixedExpense(fe.data!.id),

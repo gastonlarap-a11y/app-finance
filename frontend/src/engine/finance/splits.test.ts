@@ -68,8 +68,11 @@ describe('SetExpenseSplits', () => {
     // A valid split takes the largest part's category; an empty list undoes it.
     expect((await finance.SetExpenseSplits(ex.id, parts(['Farmacia', '4000'], ['Hogar', '6000']))).error).toBeFalsy()
     expect((await movOf('2026-03', ex.id)).category).toBe('Hogar')
+    expect(must(await finance.GetExpenseSplits(ex.id))).toEqual(parts(['Farmacia', '4000'], ['Hogar', '6000']))
     expect((await finance.SetExpenseSplits(ex.id, [])).error).toBeFalsy()
     expect((await movOf('2026-03', ex.id)).splits).toEqual([])
+    expect(must(await finance.GetExpenseSplits(ex.id))).toEqual([])
+    expect((await finance.GetExpenseSplits(trashed.id)).error?.code).toBe(ErrNotFound)
   })
 
   it('counts a split expense in each of its categories', async () => {
@@ -118,6 +121,7 @@ describe('SetExpenseSplits', () => {
     )
     expect(found.count).toBe(1)
     expect(found.items[0]?.expense.id).toBe(run.id)
+    expect(found.items[0]?.splits).toEqual(parts(['Comida', '6000'], ['Farmacia', '4000']))
     must(await finance.UpdateCategory(pharmacy.id, 'Salud'))
     expect(catTotal(must(await finance.MonthlySummary('2026-03')).porCategoria, 'Salud')).toBe('3600')
 

@@ -29,6 +29,7 @@ import type {
   CategoryTotal,
   CategoryTrend,
   CategoryYearRow,
+  ExpenseSplitsResult,
   SplitInput,
   Expense,
   ExpenseFilter,
@@ -2981,6 +2982,24 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     return new Splitter(byExpense)
   }
 
+  // splitPartsByExpense mirrors split.go: the parts of the given expenses, in
+  // order, as the form and the search show them.
+  function splitPartsByExpense(ids: number[]): Map<number, SplitInput[]> {
+    const out = new Map<number, SplitInput[]>()
+    if (ids.length === 0) return out
+    const unique = [...new Set(ids)]
+    const placeholders = unique.map(() => '?').join(', ')
+    for (const r of db.query(
+      `SELECT expense_id, category, amount FROM expense_splits WHERE user_id = ? AND expense_id IN (${placeholders})
+       ORDER BY expense_id, position`,
+      [uid(), ...unique],
+    )) {
+      const id = asNumber(r.expense_id)
+      out.set(id, [...(out.get(id) ?? []), { category: asString(r.category), amount: asString(r.amount) }])
+    }
+    return out
+  }
+
   function refundsIn(from: string, to: string): RefundRow[] {
     return db
       .query(
@@ -5403,6 +5422,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       const cardByID = cardMapAll()
       const tagsOf = tagsByExpense(expenses.map((e) => e.id))
       const refsOf = referencesByExpense(expenses.map((e) => e.id))
+      const splitsOf = splitPartsByExpense(expenses.map((e) => e.id))
       const items: ExpenseHit[] = expenses.map((ex) => {
         const sp = spans.get(ex.id)
         return {
@@ -5414,6 +5434,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           paidCount: sp?.paid ?? 0,
           tags: tagsOf.get(ex.id) ?? [],
           references: refsOf.get(ex.id) ?? [],
+          splits: splitsOf.get(ex.id) ?? [],
         }
       })
       return { data: { items, count, sum: sum.toString() } }
@@ -5434,6 +5455,12 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     },
 
     // ---------- splits (mirror backend/finance/split.go) ----------
+
+    async GetExpenseSplits(expenseID: number): Promise<ExpenseSplitsResult> {
+      const owned = db.query('SELECT 1 FROM expenses WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [expenseID, uid()])
+      if (owned.length === 0) return { error: newError(ErrNotFound, 'gasto no encontrado') }
+      return { data: splitPartsByExpense([expenseID]).get(expenseID) ?? [] }
+    },
 
     async SetExpenseSplits(expenseID: number, parts: SplitInput[]): Promise<OpResult> {
       const u = uid()

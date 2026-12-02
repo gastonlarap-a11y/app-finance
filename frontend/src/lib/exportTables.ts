@@ -10,6 +10,7 @@ import type {
   YearSummary,
 } from '@/services/contract'
 import { monthLabel, periodLabel } from '@/lib/format'
+import { splitText } from '@/lib/splits'
 
 const SOURCE_FIJO = 'fijo'
 
@@ -31,7 +32,8 @@ export function monthTable(s: MonthlySummary): ExportTable {
     rows: s.movimientos.map((m) => [
       m.date ? m.date.slice(0, 10) : '',
       m.description,
-      m.category,
+      // A split row names each category with its part of this month's amount.
+      m.splits.length > 0 ? splitText(m.splits.map((sp) => ({ category: sp.category, amount: sp.total }))) : m.category,
       m.merchant,
       m.cardName,
       m.source === SOURCE_FIJO ? 'Fijo' : m.total > 1 ? `${m.number}/${m.total}` : 'Único',
@@ -110,7 +112,7 @@ export function searchTable(items: ExpenseHit[]): ExportTable {
       h.expense.date.slice(0, 10),
       h.expense.description,
       h.expense.merchant,
-      h.expense.category,
+      h.splits.length > 0 ? splitText(h.splits) : h.expense.category,
       h.cardName,
       String(h.expense.installmentsTotal),
       String(h.paidCount),
