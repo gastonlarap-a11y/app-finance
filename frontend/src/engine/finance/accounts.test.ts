@@ -7,9 +7,10 @@ import { blankStatement } from '@/engine/testing/cardStatement'
 import type { AccountsSummary, FinanceServiceContract } from '@/services/contract'
 
 let finance: FinanceServiceContract
+let db: Awaited<ReturnType<typeof createTestDb>>
 
 beforeEach(async () => {
-  const db = await createTestDb()
+  db = await createTestDb()
   finance = createFinanceService(db, createSession(db))
 })
 
@@ -97,6 +98,42 @@ describe('pago de la tarjeta', () => {
     expect(imp.error).toBeUndefined()
     expect((await itauAt('2026-09')).balance).toBe('985000')
     expect(await owedOf('2026-09', card.id)).toMatchObject({ owed: '110000', paymentPeriod: '2026-10' })
+  })
+
+  // Mirror of TestACardChargeLeavesTheAccountWhenMarkedPaid. The stamps use
+  // Go's format: a database made on the desktop reads the same on the iPad.
+  it.each([
+    ['pagada el 28, después del corte del 24: en agosto', '2026-08-28 20:00:00-04:00', '900000', ''],
+    ['pendiente: cuando vence el estado, en septiembre', null, '1000000', '100000'],
+    ['marcada en noviembre: igual septiembre, su vencimiento', '2026-11-15 12:00:00+00:00', '1000000', '100000'],
+    ['marcada antes de facturarse: agosto, su mes', '2026-07-30 12:00:00+00:00', '900000', ''],
+  ])('una cuota marcada pagada sale cuando se marcó (%s)', async (_name, paidAt, augClose, augOwed) => {
+    const itau = (await finance.CreateAccount('Itaú', 'corriente', '1000000', '2026-08', false)).data!
+    const card = (await finance.CreateCard('Itaú Mastercard', '2000000', 24, '1234')).data!
+    expect((await finance.SetCardAccount(card.id, itau.id)).error).toBeUndefined()
+    const buy = (await finance.CreateExpense('2026-08-10', 'Zapatillas', '', '', card.id, 'unico', '100000', 1)).data!
+    if (paidAt !== null) {
+      const cuota = (await finance.MonthlySummary('2026-08')).data!.movimientos.find((m) => m.expenseId === buy.id)!
+      expect((await finance.SetInstallmentPaid(cuota.installmentId, true)).error).toBeUndefined()
+      db.exec('UPDATE installments SET paid_at = ? WHERE id = ?', [paidAt, cuota.installmentId])
+    }
+    expect((await itauAt('2026-08')).balance).toBe(augClose)
+    expect((await owedOf('2026-08', card.id))?.owed ?? '').toBe(augOwed)
+    expect((await itauAt('2026-09')).balance).toBe('900000')
+  })
+
+  it('un gasto fijo con tarjeta pagado en su mes sale ese mes', async () => {
+    const itau = (await finance.CreateAccount('Itaú', 'corriente', '100000', '2026-08', false)).data!
+    const card = (await finance.CreateCard('Itaú Mastercard', '2000000', 24, '1234')).data!
+    expect((await finance.SetCardAccount(card.id, itau.id)).error).toBeUndefined()
+    const fe = (await finance.CreateFixedExpense('Netflix', '', card.id, '2026-08', '10000', 1, 'CLP')).data!
+    expect((await itauAt('2026-08')).balance).toBe('100000')
+
+    expect((await finance.SetFixedExpensePaid(fe.id, '2026-08', true)).error).toBeUndefined()
+    db.exec('UPDATE fixed_expense_payments SET paid_at = ? WHERE fixed_expense_id = ? AND period = ?', ['2026-08-28 20:00:00-04:00', fe.id, '2026-08'])
+    expect((await itauAt('2026-08')).balance).toBe('90000')
+    expect(await owedOf('2026-08', card.id)).toBeUndefined()
+    expect((await itauAt('2026-09')).balance).toBe('90000')
   })
 
   it('valida el día de pago', async () => {

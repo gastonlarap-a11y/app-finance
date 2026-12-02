@@ -2,6 +2,7 @@ package finance
 
 import (
 	"testing"
+	"time"
 
 	"github.com/gastonlarap-a11y/app-finance/backend/shared"
 )
@@ -64,6 +65,28 @@ func TestNetWorthHistory(t *testing.T) {
 	if jul.Conciliado || len(h) != 3 {
 		t.Fatalf("history = %+v, want 3 unreconciled months", h)
 	}
+}
+
+// July's statement marked paid on the 28th left the account in July: no card
+// debt at July's close, the same net worth (paying a debt moves no worth).
+func TestNetWorthCountsAStatementPaidWithinItsMonth(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := netWorthCase(t)
+	var july []Installment
+	if err := s.db.NewSelect().Model(&july).Where("period = ?", "2026-07").Scan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	paidOn := time.Date(2026, 7, 28, 20, 0, 0, 0, time.Local)
+	for _, inst := range july {
+		mustOK(t, "SetInstallmentPaid", s.SetInstallmentPaid(ctx, inst.ID, true).Error)
+		if _, err := s.db.NewUpdate().Model((*Installment)(nil)).Set("paid_at = ?", paidOn).Where("id = ?", inst.ID).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jul := netWorth(t, s, "2026-07", "2026-07")["2026-07"]
+	wantMoney(t, "jul cuentas", jul.Cuentas, "2800000")
+	wantMoney(t, "jul deuda", jul.DeudaTarjetas, "0")
+	wantMoney(t, "jul patrimonio", jul.Patrimonio, "2600000")
 }
 
 func TestNetWorthReceivablesReconciliationAndGoals(t *testing.T) {

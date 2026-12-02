@@ -66,6 +66,22 @@ export function currentPeriod(): string {
   return fmtPeriod(d.getFullYear(), d.getMonth() + 1)
 }
 
+// A stored timestamp as either side writes it: Go/bun «2026-11-29 02:47:11.41889+00:00»,
+// the engine «2026-11-29T02:47:11.418Z». Parsed by hand: Safari rejects the
+// space-separated form and microseconds that Date.parse accepts elsewhere.
+const STAMP_RE = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/
+
+// localPeriodOf is the local YYYY-MM of a stored timestamp (Go's
+// t.In(time.Local)), or null when it does not parse.
+export function localPeriodOf(stamp: string): string | null {
+  const m = STAMP_RE.exec(stamp.trim())
+  if (!m) return null
+  const [, date, time, frac = '', zone = 'Z'] = m
+  const offset = zone === 'Z' ? 'Z' : `${zone.slice(0, 3)}:${zone.slice(-2)}`
+  const d = new Date(`${date}T${time}.${frac.padEnd(3, '0').slice(0, 3)}${offset}`)
+  return Number.isNaN(d.getTime()) ? null : fmtPeriod(d.getFullYear(), d.getMonth() + 1)
+}
+
 // The years a date or period may fall in (mirrors minYear/maxYear in Go).
 // Periods are compared as strings, which only orders correctly while every year
 // has exactly four digits; the bounds also keep typos like 0226 out.
