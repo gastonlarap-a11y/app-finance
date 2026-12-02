@@ -1,6 +1,30 @@
 // Ports the exact cases from backend/finance/period_test.go.
 import { describe, expect, it } from 'vitest'
-import { addMonths, monthsBetween, periodOf, validPeriod } from '@/engine/finance/period'
+import { addMonths, localPeriodOf, monthsBetween, periodOf, validPeriod } from '@/engine/finance/period'
+
+describe('localPeriodOf', () => {
+  // The expected month is computed in the machine's zone, like the function.
+  const localMonth = (utcMs: number) => {
+    const d = new Date(utcMs)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  }
+
+  it('reads what Go stores and what the engine stores', () => {
+    expect(localPeriodOf('2026-11-29 02:47:11.41889+00:00')).toBe(localMonth(Date.UTC(2026, 10, 29, 2, 47, 11)))
+    expect(localPeriodOf('2026-11-29T02:47:11.418Z')).toBe(localMonth(Date.UTC(2026, 10, 29, 2, 47, 11)))
+    expect(localPeriodOf('2026-08-28 20:00:00-04:00')).toBe(localMonth(Date.UTC(2026, 7, 29, 0, 0, 0)))
+  })
+
+  it('takes the local month at a month boundary', () => {
+    // 02:00 UTC on December 1st is still November 30th in Chile.
+    expect(localPeriodOf('2026-12-01 02:00:00+00:00')).toBe(localMonth(Date.UTC(2026, 11, 1, 2)))
+  })
+
+  it('refuses what is not a timestamp', () => {
+    expect(localPeriodOf('')).toBeNull()
+    expect(localPeriodOf('ayer')).toBeNull()
+  })
+})
 
 const d = (year: number, month: number, day: number) => ({ year, month, day })
 

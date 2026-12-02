@@ -366,12 +366,13 @@ func (s *FinanceService) accountFlows(ctx context.Context, uid int64, accs []Acc
 	}
 	owed := map[int64]*CardOwed{}
 	// charge books money going out of acc (negative: coming back) for a
-	// movement of `period`: in that month, or in the month its card's
-	// statement is paid; a card's charge not paid by the close of `to` is owed.
-	charge := func(acc int64, card *int64, period string, amt types.Decimal) {
+	// movement of `period`: in that month, or — on a card — in the month it
+	// was paid (paymentPeriod: when the user marked it paid, else when its
+	// statement is due); a card's charge not paid by the close of `to` is owed.
+	charge := func(acc int64, card *int64, period string, amt types.Decimal, paidAt *time.Time) {
 		paid := period
 		if card != nil {
-			paid = payments.paymentPeriod(*card, period)
+			paid = payments.paymentPeriod(*card, period, paidAt)
 			if period <= to && paid > to {
 				o := owed[*card]
 				if o == nil {
@@ -393,6 +394,7 @@ func (s *FinanceService) accountFlows(ctx context.Context, uid int64, accs []Acc
 		Amount  types.Decimal `bun:"amount"`
 		Account *int64        `bun:"account"`
 		Card    *int64        `bun:"card"`
+		PaidAt  *time.Time    `bun:"paid_at"` // a cuota marked paid
 	}
 	scan := func(what, query string, args ...any) ([]row, error) {
 		var rows []row
@@ -428,15 +430,16 @@ func (s *FinanceService) accountFlows(ctx context.Context, uid int64, accs []Acc
 		add(acct(r), r.Period, r.Amount, types.Zero())
 	}
 	cuotas, err := scan("cuotas", `SELECT inst.period AS period, inst.amount AS amount,
-		COALESCE(ex.account_id, c.account_id) AS account, ex.card_id AS card
+		COALESCE(ex.account_id, c.account_id) AS account, ex.card_id AS card,
+		CASE WHEN inst.status = ? THEN inst.paid_at END AS paid_at
 		FROM installments AS inst JOIN expenses AS ex ON ex.id = inst.expense_id AND ex.deleted_at IS NULL
 		LEFT JOIN cards AS c ON c.id = ex.card_id
-		WHERE inst.user_id = ? AND inst.period >= ? AND inst.period <= ?`, uid, billedFrom, to)
+		WHERE inst.user_id = ? AND inst.period >= ? AND inst.period <= ?`, StatusPagado, uid, billedFrom, to)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, r := range cuotas {
-		charge(acct(r), r.Card, r.Period, r.Amount)
+		charge(acct(r), r.Card, r.Period, r.Amount, r.PaidAt)
 	}
 	refunds, err := scan("refunds", `SELECT rf.period AS period, rf.amount AS amount,
 		COALESCE(ex.account_id, c.account_id) AS account, ex.card_id AS card
@@ -447,7 +450,8 @@ func (s *FinanceService) accountFlows(ctx context.Context, uid int64, accs []Acc
 		return nil, nil, err
 	}
 	for _, r := range refunds {
-		charge(acct(r), r.Card, r.Period, types.Zero().Sub(r.Amount))
+		// A refund has no paid state: it comes back with its statement.
+		charge(acct(r), r.Card, r.Period, types.Zero().Sub(r.Amount), nil)
 	}
 
 	fixed, amountsByID, err := s.loadFixed(ctx, uid, false)
@@ -457,6 +461,21 @@ func (s *FinanceService) accountFlows(ctx context.Context, uid int64, accs []Acc
 	uf, err := s.loadUF(ctx)
 	if err != nil {
 		return nil, nil, err
+	}
+	// When each fixed charge on a card was marked paid (by fixed expense and month).
+	var fixedPaid []FixedExpensePayment
+	if err := s.db.NewSelect().Model(&fixedPaid).
+		Where("fixed_expense_id IN (SELECT id FROM fixed_expenses WHERE user_id = ? AND card_id IS NOT NULL)", uid).
+		Where("period >= ? AND period <= ? AND paid_at IS NOT NULL", billedFrom, to).Scan(ctx); err != nil {
+		return nil, nil, fmt.Errorf("fixed expense payments: %w", err)
+	}
+	type fixedMonth struct {
+		id     int64
+		period string
+	}
+	fixedPaidAt := make(map[fixedMonth]*time.Time, len(fixedPaid))
+	for _, p := range fixedPaid {
+		fixedPaidAt[fixedMonth{p.FixedExpenseID, p.Period}] = p.PaidAt
 	}
 	for m := billedFrom; m <= to; m = addMonths(m, 1) {
 		for _, fe := range fixed {
@@ -471,7 +490,7 @@ func (s *FinanceService) accountFlows(ctx context.Context, uid int64, accs []Acc
 			case fe.CardID != nil && payments.cards[*fe.CardID].AccountID != nil:
 				acc = *payments.cards[*fe.CardID].AccountID
 			}
-			charge(acc, fe.CardID, m, amt)
+			charge(acc, fe.CardID, m, amt, fixedPaidAt[fixedMonth{fe.ID, m}])
 		}
 	}
 	var transfers []Transfer

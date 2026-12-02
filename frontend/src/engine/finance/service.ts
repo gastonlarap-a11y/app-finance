@@ -103,6 +103,7 @@ import {
   addMonths,
   currentPeriod,
   inYearRange,
+  localPeriodOf,
   MAX_YEAR,
   MIN_YEAR,
   monthOf,
@@ -2100,12 +2101,18 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     return { accounts: views, unassignedIngresos: none.in.toString(), unassignedGastos: none.out.toString(), cards }
   }
 
-  // cardPayments mirrors Go's loadCardPayments + paymentPeriod: the month each
-  // card's statement of a month is paid in — its imported «pagar hasta» (the
-  // earliest of the month's statements; a date before the month it bills is
-  // ignored), else the card's payment day (the same month when it comes after
-  // the cutoff), else the next month. Trashed cards are included.
-  function cardPayments(): { cards: Map<number, Card>; paymentPeriod: (card: number, period: string) => string } {
+  // cardPayments mirrors Go's loadCardPayments + paymentPeriod: the month a
+  // charge of a card's statement of `period` leaves the paying account. One
+  // marked paid (paidAt) left it in the month it was marked — never before it
+  // was billed nor after its statement's due month. An unpaid one follows the
+  // statement: its imported «pagar hasta» (the earliest of the month's
+  // statements; a date before the month it bills is ignored), else the card's
+  // payment day (the same month when it comes after the cutoff), else the next
+  // month. Trashed cards are included.
+  function cardPayments(): {
+    cards: Map<number, Card>
+    paymentPeriod: (card: number, period: string, paidAt: string | null) => string
+  } {
     const cards = new Map<number, Card>()
     for (const r of db.query('SELECT * FROM cards WHERE user_id = ?', [uid()])) {
       const c = rowToCard(r)
@@ -2127,14 +2134,21 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     for (const [k, { period, date }] of earliest) {
       if (date.length >= 7 && date.slice(0, 7) >= period) due.set(k, date.slice(0, 7))
     }
+    const dueMonth = (card: number, period: string): string => {
+      const d = due.get(key(card, period))
+      if (d !== undefined) return d
+      const c = cards.get(card)
+      if (c?.paymentDay != null && c.paymentDay > c.billingDay) return period
+      return addMonths(period, 1)
+    }
     return {
       cards,
-      paymentPeriod(card, period) {
-        const d = due.get(key(card, period))
-        if (d !== undefined) return d
-        const c = cards.get(card)
-        if (c?.paymentDay != null && c.paymentDay > c.billingDay) return period
-        return addMonths(period, 1)
+      paymentPeriod(card, period, paidAt) {
+        const dueIn = dueMonth(card, period)
+        const marked = paidAt === null ? null : localPeriodOf(paidAt)
+        if (marked === null) return dueIn
+        const notBefore = marked > period ? marked : period
+        return notBefore < dueIn ? notBefore : dueIn
       },
     }
   }
@@ -2167,12 +2181,13 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     const payments = cardPayments()
     const owed = new Map<number, CardOwed>()
     // charge books money going out of acc (negative: coming back) for a movement
-    // of `period`: in that month, or in the month its card's statement is paid;
-    // a card's charge not paid by the close of `to` is owed.
-    const charge = (acc: number, card: number | null, period: string, amt: Money) => {
+    // of `period`: in that month, or — on a card — in the month it was paid
+    // (paymentPeriod: when marked paid, else when its statement is due); a
+    // card's charge not paid by the close of `to` is owed.
+    const charge = (acc: number, card: number | null, period: string, amt: Money, paidAt: string | null) => {
       let paid = period
       if (card !== null) {
-        paid = payments.paymentPeriod(card, period)
+        paid = payments.paymentPeriod(card, period, paidAt)
         if (period <= to && paid > to) {
           const o = owed.get(card) ?? { cardId: card, name: payments.cards.get(card)?.name ?? '', owed: '0', paymentPeriod: paid }
           owed.set(card, {
@@ -2204,15 +2219,17 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     )) {
       add(accOf(r), asString(r.period), money(r), Money.zero())
     }
+    const paidAtOf = (r: SqlRow) => (r.paid_at == null ? null : asString(r.paid_at))
     for (const r of db.query(
       `SELECT inst.period AS period, inst.amount AS amount,
-       COALESCE(ex.account_id, c.account_id) AS account, ex.card_id AS card
+       COALESCE(ex.account_id, c.account_id) AS account, ex.card_id AS card,
+       CASE WHEN inst.status = ? THEN inst.paid_at END AS paid_at
        FROM installments AS inst JOIN expenses AS ex ON ex.id = inst.expense_id AND ex.deleted_at IS NULL
        LEFT JOIN cards AS c ON c.id = ex.card_id
        WHERE inst.user_id = ? AND inst.period >= ? AND inst.period <= ?`,
-      [uid(), billedFrom, to],
+      [StatusPagado, uid(), billedFrom, to],
     )) {
-      charge(accOf(r), cardOf(r), asString(r.period), money(r))
+      charge(accOf(r), cardOf(r), asString(r.period), money(r), paidAtOf(r))
     }
     for (const r of db.query(
       `SELECT rf.period AS period, rf.amount AS amount,
@@ -2222,15 +2239,26 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
        WHERE rf.user_id = ? AND rf.period >= ? AND rf.period <= ?`,
       [uid(), billedFrom, to],
     )) {
-      charge(accOf(r), cardOf(r), asString(r.period), Money.zero().sub(money(r)))
+      // A refund has no paid state: it comes back with its statement.
+      charge(accOf(r), cardOf(r), asString(r.period), Money.zero().sub(money(r)), null)
     }
     const { fixed, amountsByID, uf } = loadFixed(false)
+    // When each fixed charge on a card was marked paid (by fixed expense and month).
+    const fixedPaidAt = new Map<string, string>()
+    for (const r of db.query(
+      `SELECT fixed_expense_id, period, paid_at FROM fixed_expense_payments
+       WHERE fixed_expense_id IN (SELECT id FROM fixed_expenses WHERE user_id = ? AND card_id IS NOT NULL)
+       AND period >= ? AND period <= ? AND paid_at IS NOT NULL`,
+      [uid(), billedFrom, to],
+    )) {
+      fixedPaidAt.set(`${asNumber(r.fixed_expense_id)}|${asString(r.period)}`, asString(r.paid_at))
+    }
     for (let m = billedFrom; m <= to; m = addMonths(m, 1)) {
       for (const fe of fixed) {
         if (!billsIn(fe, m)) continue
         // Its own account wins over its card's (mirrors Go).
         const acc = fe.accountId ?? (fe.cardId != null ? (payments.cards.get(fe.cardId)?.accountId ?? 0) : 0)
-        charge(acc, fe.cardId, m, fixedCharge(fe, amountsByID.get(fe.id) ?? [], uf, m).clp)
+        charge(acc, fe.cardId, m, fixedCharge(fe, amountsByID.get(fe.id) ?? [], uf, m).clp, fixedPaidAt.get(`${fe.id}|${m}`) ?? null)
       }
     }
     const transfers = db.query('SELECT * FROM transfers WHERE user_id = ?', [uid()]).map(rowToTransfer)

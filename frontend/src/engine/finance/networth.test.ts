@@ -10,9 +10,10 @@ import { Money } from '@/engine/decimal'
 import type { FinanceServiceContract, NetWorthMonth } from '@/services/contract'
 
 let finance: FinanceServiceContract
+let db: Awaited<ReturnType<typeof createTestDb>>
 
 beforeEach(async () => {
-  const db = await createTestDb()
+  db = await createTestDb()
   finance = createFinanceService(db, createSession(db))
 })
 
@@ -50,6 +51,17 @@ describe('NetWorthHistory', () => {
     // Buying on the card never changes net worth by itself: September only adds the salary.
     expect(h.get('2026-09')?.patrimonio).toBe('6600000')
     expect(h.size).toBe(3)
+  })
+
+  it('a statement marked paid within its month leaves no card debt and the same net worth', async () => {
+    await netWorthCase()
+    for (const r of db.query("SELECT id FROM installments WHERE period = '2026-07'", [])) {
+      const id = Number(r.id)
+      expect((await finance.SetInstallmentPaid(id, true)).error).toBeUndefined()
+      db.exec('UPDATE installments SET paid_at = ? WHERE id = ?', ['2026-07-28 20:00:00-04:00', id])
+    }
+    const jul = (await history('2026-07', '2026-07')).get('2026-07')!
+    expect(jul).toMatchObject({ cuentas: '2800000', deudaTarjetas: '0', patrimonio: '2600000' })
   })
 
   it('receivables, a reconciled month, a goal account counted once, agreeing with AccountsClosing', async () => {

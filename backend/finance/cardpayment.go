@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/uptrace/bun"
 
@@ -68,11 +69,27 @@ func loadCardPayments(ctx context.Context, idb bun.IDB, uid int64) (cardPayments
 	return p, nil
 }
 
-// paymentPeriod is the month card's statement of `period` is paid in: the month
-// of its imported «pagar hasta»; else, with the card's payment day, the same
-// month when that day comes after the cutoff and the next one otherwise; else
-// the next month.
-func (p cardPayments) paymentPeriod(card int64, period string) string {
+// paymentPeriod is the month a charge of card's statement of `period` leaves
+// the account that pays the card. One the user marked paid (paidAt) left it in
+// the month they marked it — paying right after the cutoff, before the due
+// date, is how a salary at the end of the month pays the card — but never
+// before it was billed, and never after the statement's due month: marking it
+// later (catching up, or an imported statement merging it) is bookkeeping lag,
+// not a late payment. An unpaid one follows the statement (dueMonth).
+func (p cardPayments) paymentPeriod(card int64, period string, paidAt *time.Time) string {
+	due := p.dueMonth(card, period)
+	if paidAt == nil {
+		return due
+	}
+	marked := paidAt.In(time.Local).Format(periodLayout)
+	return min(max(marked, period), due)
+}
+
+// dueMonth is the month card's statement of `period` is due: the month of its
+// imported «pagar hasta»; else, with the card's payment day, the same month
+// when that day comes after the cutoff and the next one otherwise; else the
+// next month.
+func (p cardPayments) dueMonth(card int64, period string) string {
 	if due, ok := p.due[cardPeriod{card, period}]; ok {
 		return due
 	}
