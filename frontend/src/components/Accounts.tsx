@@ -96,6 +96,12 @@ function CardsOwedList({ cards }: { cards: readonly CardOwed[] }) {
   )
 }
 
+// closeLabel names an account's balance at the close of `period`: an estimate
+// until the month is over.
+function closeLabel(period: string): string {
+  return period >= currentPeriod() ? 'Al cierre (estimado)' : 'Al cierre'
+}
+
 // AccountBalancesPanel shows, in the Resumen, each account at the close of the
 // month on screen, and lets the user reconcile it with the bank's balance.
 // Nothing while the profile has no accounts.
@@ -130,6 +136,7 @@ export function AccountBalancesPanel({ period }: { period: string }) {
                     )}
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
+                    <span className="text-xs text-fg-subtle">{closeLabel(period)}</span>
                     <strong className={`tabular-nums ${isNegative(a.balance) ? 'text-negative-fg' : 'text-fg'}`}>{formatCLP(a.balance)}</strong>
                     {canReconcile(a) && (
                       <Menu
@@ -145,6 +152,11 @@ export function AccountBalancesPanel({ period }: { period: string }) {
                     )}
                   </span>
                 </div>
+                {a.openingPeriod <= period && (
+                  <p className="text-xs text-fg-subtle">
+                    Inicio del mes <span className="tabular-nums">{formatCLP(a.startBalance)}</span>
+                  </p>
+                )}
                 {a.conciliacion && !isZero(a.conciliacion.diferencia) && (
                   <p className="text-xs text-fg-subtle">
                     El banco dice {formatCLP(a.conciliacion.saldoReal)}; la app calculaba {formatCLP(a.conciliacion.calculado)}.
@@ -217,7 +229,9 @@ function AccountsSection({ period }: { period: string }) {
                       {a.receivesSalary && <Badge tone="positive">Recibe el sueldo</Badge>}
                     </div>
                     <div className="text-xs text-fg-muted">
-                      {KIND_LABEL[a.kind] ?? a.kind} · este mes +{formatCLP(a.ingresos)} / −{formatCLP(a.gastos)}
+                      {KIND_LABEL[a.kind] ?? a.kind}
+                      {a.openingPeriod <= period && <> · inicio del mes {formatCLP(a.startBalance)}</>} · este mes +
+                      {formatCLP(a.ingresos)} / −{formatCLP(a.gastos)}
                       {(!isZero(a.transferIn) || !isZero(a.transferOut)) && (
                         <>
                           {' '}
@@ -228,6 +242,7 @@ function AccountsSection({ period }: { period: string }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  <span className="text-xs text-fg-subtle">{closeLabel(period)}</span>
                   <strong className={`mr-1 tabular-nums ${isNegative(a.balance) ? 'text-negative-fg' : 'text-fg'}`}>{formatCLP(a.balance)}</strong>
                   <Button variant="secondary" size="sm" icon={Pencil} onClick={() => setEditing(a)}>
                     Editar
@@ -246,7 +261,8 @@ function AccountsSection({ period }: { period: string }) {
           <CardsOwedList cards={query.data.cards} />
           <p className="mt-3 text-xs text-fg-subtle">
             Sin cuenta este mes: +{formatCLP(query.data.unassignedIngresos)} / −{formatCLP(query.data.unassignedGastos)}. Lo que
-            compras con tarjeta sale de su cuenta el mes en que pagas el estado de cuenta. Eliminar una cuenta deja sus
+            compras con tarjeta sale de su cuenta el mes en que pagas el estado de cuenta (si sueles pagarlo el mismo mes del
+            corte, la app lo aprende y lo proyecta así). Eliminar una cuenta deja sus
             movimientos sin cuenta y borra sus conciliaciones; si una transferencia la usa, termínala o elimínala antes.
           </p>
         </>

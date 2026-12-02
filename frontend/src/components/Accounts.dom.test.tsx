@@ -51,6 +51,7 @@ describe('AccountForm', () => {
         openingPeriod: '2026-09',
         receivesSalary: false,
         createdAt: '',
+        startBalance: '-80000',
         balance: '-80000',
         ingresos: '0',
         gastos: '0',

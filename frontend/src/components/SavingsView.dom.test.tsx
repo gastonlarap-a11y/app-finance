@@ -13,6 +13,7 @@ const savingsAccount: AccountView = {
   openingPeriod: '2026-09',
   receivesSalary: false,
   createdAt: '',
+  startBalance: '2000000',
   balance: '2150000',
   ingresos: '0',
   gastos: '0',

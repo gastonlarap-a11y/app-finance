@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -29,10 +30,21 @@ type cardPeriod struct {
 	period string
 }
 
+// Learning when a card is paid: the latest habitWindow statements the user
+// marked something paid on decide, and at least habitMinStatements of them
+// must exist (one payment is not a habit).
+const (
+	habitWindow        = 3
+	habitMinStatements = 2
+)
+
 // cardPayments knows when each card's statements are paid.
 type cardPayments struct {
 	cards map[int64]Card
 	due   map[cardPeriod]string // month of the imported statement's «pagar hasta»
+	// sameMonth holds the cards without a payment day whose user pays each
+	// statement within the month of its cutoff (learnSameMonthPayers).
+	sameMonth map[int64]bool
 }
 
 // loadCardPayments loads uid's cards (trashed ones too: their history is still
@@ -66,7 +78,55 @@ func loadCardPayments(ctx context.Context, idb bun.IDB, uid int64) (cardPayments
 			p.due[k] = date[:len(periodLayout)]
 		}
 	}
+	sameMonth, err := learnSameMonthPayers(ctx, idb, uid, p.cards)
+	if err != nil {
+		return cardPayments{}, err
+	}
+	p.sameMonth = sameMonth
 	return p, nil
+}
+
+// learnSameMonthPayers finds the cards, among those without a payment day,
+// whose latest statements (habitWindow, at least habitMinStatements) the user
+// all marked paid within their own month: the salary at the end of the month
+// pays the statement right after its cutoff. A statement counts from the first
+// cuota marked paid on it (local time).
+func learnSameMonthPayers(ctx context.Context, idb bun.IDB, uid int64, cards map[int64]Card) (map[int64]bool, error) {
+	var rows []struct {
+		Card   int64     `bun:"card"`
+		Period string    `bun:"period"`
+		PaidAt time.Time `bun:"paid_at"`
+	}
+	if err := idb.NewRaw(`SELECT ex.card_id AS card, inst.period AS period, inst.paid_at AS paid_at
+		FROM installments AS inst JOIN expenses AS ex ON ex.id = inst.expense_id AND ex.deleted_at IS NULL
+		WHERE inst.user_id = ? AND ex.card_id IS NOT NULL AND inst.status = ? AND inst.paid_at IS NOT NULL`,
+		uid, StatusPagado).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("loading paid card cuotas: %w", err)
+	}
+	firstMarked := map[cardPeriod]string{}
+	for _, r := range rows {
+		k := cardPeriod{r.Card, r.Period}
+		marked := r.PaidAt.In(time.Local).Format(periodLayout)
+		if m, ok := firstMarked[k]; !ok || marked < m {
+			firstMarked[k] = marked
+		}
+	}
+	byCard := map[int64][]string{}
+	for k := range firstMarked {
+		byCard[k.card] = append(byCard[k.card], k.period)
+	}
+	out := map[int64]bool{}
+	for card, periods := range byCard {
+		if c, ok := cards[card]; !ok || c.PaymentDay != nil || len(periods) < habitMinStatements {
+			continue
+		}
+		slices.Sort(periods)
+		latest := periods[max(0, len(periods)-habitWindow):]
+		out[card] = !slices.ContainsFunc(latest, func(period string) bool {
+			return firstMarked[cardPeriod{card, period}] != period
+		})
+	}
+	return out, nil
 }
 
 // paymentPeriod is the month a charge of card's statement of `period` leaves
@@ -75,14 +135,24 @@ func loadCardPayments(ctx context.Context, idb bun.IDB, uid int64) (cardPayments
 // date, is how a salary at the end of the month pays the card — but never
 // before it was billed, and never after the statement's due month: marking it
 // later (catching up, or an imported statement merging it) is bookkeeping lag,
-// not a late payment. An unpaid one follows the statement (dueMonth).
+// not a late payment. An unpaid one is expected when the user usually pays
+// (expectedMonth).
 func (p cardPayments) paymentPeriod(card int64, period string, paidAt *time.Time) string {
-	due := p.dueMonth(card, period)
 	if paidAt == nil {
-		return due
+		return p.expectedMonth(card, period)
 	}
 	marked := paidAt.In(time.Local).Format(periodLayout)
-	return min(max(marked, period), due)
+	return min(max(marked, period), p.dueMonth(card, period))
+}
+
+// expectedMonth is the month an unpaid statement of `period` is expected to be
+// paid: its own month for a card the user pays right after the cutoff
+// (sameMonth), else its due month.
+func (p cardPayments) expectedMonth(card int64, period string) string {
+	if p.sameMonth[card] {
+		return period
+	}
+	return p.dueMonth(card, period)
 }
 
 // dueMonth is the month card's statement of `period` is due: the month of its

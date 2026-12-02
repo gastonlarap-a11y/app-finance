@@ -232,6 +232,12 @@ type MonthSalary = { amount: Money; expected: boolean }
 // this many months before a range may be paid inside it.
 const CARD_PAYMENT_LOOKBACK = 2
 
+// HABIT_WINDOW / HABIT_MIN_STATEMENTS mirror Go: the latest statements the
+// user marked something paid on that decide when a card is paid, and how many
+// must exist (one payment is not a habit).
+const HABIT_WINDOW = 3
+const HABIT_MIN_STATEMENTS = 2
+
 // transferActiveIn mirrors Transfer.activeIn: '' end = every month from the start.
 function transferActiveIn(t: Transfer, period: string): boolean {
   return period >= t.startPeriod && (t.endPeriod === '' || period <= t.endPeriod)
@@ -2067,11 +2073,13 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     }
     const views: AccountView[] = accs.map((a) => {
       let balance = Money.zero()
+      let startBalance = Money.zero()
       let conciliacion: AccountView['conciliacion'] = null
       if (a.openingPeriod <= period) {
         const start = accountStart(a, recs.get(a.id) ?? [], period)
         balance = start.balance
         for (let m = start.from; m <= period; m = addMonths(m, 1)) {
+          if (m === period) startBalance = balance
           const f = flowOf(a.id, m)
           balance = balance.add(f.in).sub(f.out).add(f.tin).sub(f.tout)
         }
@@ -2086,6 +2094,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       const f = flowOf(a.id, period)
       return {
         ...a,
+        startBalance: startBalance.toString(),
         balance: balance.toString(),
         ingresos: f.in.toString(),
         gastos: f.out.toString(),
@@ -2141,16 +2150,48 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       if (c?.paymentDay != null && c.paymentDay > c.billingDay) return period
       return addMonths(period, 1)
     }
+    const sameMonth = learnSameMonthPayers(cards)
     return {
       cards,
       paymentPeriod(card, period, paidAt) {
-        const dueIn = dueMonth(card, period)
         const marked = paidAt === null ? null : localPeriodOf(paidAt)
-        if (marked === null) return dueIn
+        // Unpaid: expected when the user usually pays it.
+        if (marked === null) return sameMonth.has(card) ? period : dueMonth(card, period)
+        const dueIn = dueMonth(card, period)
         const notBefore = marked > period ? marked : period
         return notBefore < dueIn ? notBefore : dueIn
       },
     }
+  }
+
+  // learnSameMonthPayers mirrors Go: the cards, among those without a payment
+  // day, whose latest statements (HABIT_WINDOW, at least HABIT_MIN_STATEMENTS)
+  // the user all marked paid within their own month. A statement counts from
+  // the first cuota marked paid on it (local time).
+  function learnSameMonthPayers(cards: ReadonlyMap<number, Card>): Set<number> {
+    const firstMarked = new Map<number, Map<string, string>>()
+    for (const r of db.query(
+      `SELECT ex.card_id AS card, inst.period AS period, inst.paid_at AS paid_at
+       FROM installments AS inst JOIN expenses AS ex ON ex.id = inst.expense_id AND ex.deleted_at IS NULL
+       WHERE inst.user_id = ? AND ex.card_id IS NOT NULL AND inst.status = ? AND inst.paid_at IS NOT NULL`,
+      [uid(), StatusPagado],
+    )) {
+      const marked = localPeriodOf(asString(r.paid_at))
+      if (marked === null) continue
+      const byPeriod = firstMarked.get(asNumber(r.card)) ?? new Map<string, string>()
+      firstMarked.set(asNumber(r.card), byPeriod)
+      const period = asString(r.period)
+      const prev = byPeriod.get(period)
+      if (prev === undefined || marked < prev) byPeriod.set(period, marked)
+    }
+    const out = new Set<number>()
+    for (const [card, byPeriod] of firstMarked) {
+      const c = cards.get(card)
+      if (!c || c.paymentDay != null || byPeriod.size < HABIT_MIN_STATEMENTS) continue
+      const latest = [...byPeriod.keys()].sort().slice(-HABIT_WINDOW)
+      if (latest.every((period) => byPeriod.get(period) === period)) out.add(card)
+    }
+    return out
   }
 
   // accountFlows mirrors Go: per account (0 = none) and month in [from, to],
