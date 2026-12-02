@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "0.12.0",
-		"product_version": "0.12.0"
+		"file_version": "0.12.1",
+		"product_version": "0.12.1"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "0.12.0",
-			"ProductVersion": "0.12.0",
+			"FileVersion": "0.12.1",
+			"ProductVersion": "0.12.1",
 			"CompanyName": "App Finance",
 			"FileDescription": "Personal finance desktop app",
 			"LegalCopyright": "(c) 2026, App Finance",
