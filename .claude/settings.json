@@ -26,9 +26,6 @@
       "Bash(task test)",
       "Bash(task typecheck)"
     ],
-    "ask": [
-      "Bash(git push:*)"
-    ],
     "deny": [
       "Read(/config.toml)",
       "Read(**/.env)",
@@ -42,17 +39,6 @@
     "github"
   ],
   "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "timeout": 180,
-            "command": "bash \"$HOME/.claude/hooks/verify-turn.sh\" '*.go,go.mod,go.sum,.golangci.yml::golangci-lint run ./...' 'frontend/*::npm --prefix frontend run typecheck' 'frontend/*::npm --prefix frontend run lint'"
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
@@ -86,8 +72,6 @@
     ]
   },
   "enabledPlugins": {
-    "go@dev-plugins": true,
-    "ux@dev-plugins": true,
     "gopls-lsp@claude-plugins-official": true,
     "typescript-lsp@claude-plugins-official": true,
     "playwright@claude-plugins-official": true

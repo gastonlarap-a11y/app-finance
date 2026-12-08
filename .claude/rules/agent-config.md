@@ -24,4 +24,4 @@ paths:
 - PreToolUse hooks answer with `hookSpecificOutput.permissionDecision` (`deny` + reason); the
   top-level `decision` field is for Stop/PostToolUse-style events.
 - Codex mirrors Claude's project config by hand: `.codex/config.toml` (MCP servers — Codex does
-  not read `.mcp.json`) and `.codex/hooks.json` (the Stop gate).
+  not read `.mcp.json`).
