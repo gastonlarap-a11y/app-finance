@@ -434,8 +434,8 @@ emitted events (`application.Get().Event.Emit`, received with `Events.On` from `
 Register every app event with `application.RegisterEvent[T]` (as `updates.EventStateChanged` does):
 the binding generator then exports its name in `frontend/bindings/events`, so the frontend imports
 the constant instead of repeating the string, and Wails checks the emitted payload's type.
-No service needs it today: the mail sync that used it was removed, and the finance methods are fast
-DB calls. A task that panics is recovered into a logged error (`runTask`), so a task reading
+The mail reader (`backend/mailsync`, §24) runs its reads on one; the finance methods are fast DB
+calls and need none. A task that panics is recovered into a logged error (`runTask`), so a task reading
 untrusted input cannot kill the app.
 
 Startup (`main.go`): `application.New` runs before the database is opened, with `SingleInstance`
@@ -646,7 +646,7 @@ expense until the user confirms it:
   invalid, dedupes by a per-user `external_key` built from the candidate's stable fields + its
   ordinal among identical ones (re-importing adds nothing), and **reconciles** across source
   families: a statement line matching an unmatched item of the other family (the `email` items
-  staged before the mail sync was removed: same amount/currency, compatible last digits, ±1 day) is
+  the mail reader stages (§24): same amount/currency, compatible last digits, ±1 day) is
   stored `conciliado` so a purchase is never reviewed twice. `ListImportItems` suggests the card (by `cards.last_digits`), the learned
   `merchant_rules` (longest word-prefix of the normalized descriptor, `descriptor.go`), a live
   expense that looks like the same purchase (±10 days, cuota or total), and a fixed expense whose
@@ -715,10 +715,10 @@ expense until the user confirms it:
 - **Real cutoffs** (`cutoff.go`, `engine/finance/cutoff.ts`): banks move the cutoff with weekends and holidays.
   - A card expense entered by hand is placed by the windows its card's statements printed: first each statement's billed period, then the next period it announced. The card's billing day covers only the dates no statement reached. It may be 1–31 (a day outside is refused, never swapped): in a month without that day the cutoff falls on its last day (`periodOf`).
   - Statements link to the one live card holding their last digits. Saving a card's digits relinks them (`relinkStatements`), so the national and international statements land on the same card.
-- **No mail sync**: the IMAP reader of bank alert emails was removed; the user uploads each statement.
-  Its migrations stay (`backend/mailsync/migrations`, desktop only: `017` created `mail_accounts`,
-  `037` drops it). The finance domain still knows the `email` source, so items staged by it before
-  the removal keep showing and reconciling.
+- **Purchase emails** (desktop): the mail reader (§24) stages what the AI read from each purchase
+  email with source `email`, one batch per email, through the same `StageCandidates`. Its old
+  migrations stay (`backend/mailsync/migrations`, desktop only: `017` created `mail_accounts`, `037`
+  dropped it); the reader keeps its settings outside the database.
 
 ## 19. In-app updates (desktop)
 
@@ -914,3 +914,44 @@ The pattern follows CodeFlow's `backend/ai` (code-flow-go), reduced to that one 
 - **Tests** use shell-script stand-ins for the CLIs (argv, stdin and env asserted) and `httptest`
   for Ollama; `APP_FINANCE_AI_LIVE=1 go test -run TestLiveEngines ./backend/shared/ai` runs an
   invented email through the engines actually installed (spends plan quota, never in CI).
+
+## 24. Reading purchase emails with the AI (desktop)
+
+`backend/mailsync` reads the profile's mailbox over IMAP (Gmail by default, with an app password:
+Google's OAuth app stays in "Testing", whose tokens expire in 7 days) and turns purchase emails —
+bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI of §23.
+
+- **Incremental and read-only**: the folder is opened read-only and bodies fetched with `Peek`
+  (nothing is marked read). The watermark (`UIDValidity` + `LastUID`) moves past each chunk of
+  `readBatch` (10) emails once its movements are staged; a server that reset its UIDs is searched
+  by date again. The first read starts at the configured date (today by default), never earlier.
+- **Never twice**: before the AI, every email whose reference (`Message-ID`, else
+  `imap:<uidvalidity>:<uid>`) already has an `email` item for that profile is skipped
+  (`finance.StagedEmailRefs`): the AI's wording may differ on a second read, and with it the
+  item's `external_key`.
+- **Prefilter**: only emails whose sender or subject mentions a purchase word, a known Chilean bank
+  or store, or one of the account's extra terms reach the AI (`wanted`); «leer todos» turns it off.
+- **One AI call per chunk**: the emails go numbered in one input (each body cut at 4 000
+  characters), with a strict-mode JSON Schema (every property required, so Codex accepts it). The
+  answer is a claim: every movement is checked (`candidate`) — amount digits only (a thousands
+  separator is refused, not guessed), whole pesos for CLP, ISO currency, a date within 45 days
+  before and 1 after the email, 4-digit card or none, 1–72 cuotas, `gasto`/`abono` — and an email
+  whose answer does not hold up counts as unreadable; nothing is repaired. Amounts and indexes are
+  read as strings or numbers (`loose`), because a local model ignores the schema's types.
+- **When the AI cannot run** (usage limit, signed out, timeout, Ollama down): the read stops before
+  that chunk, records the reason in Spanish (`aiErrorText`) and the next read retries those emails;
+  only an unusable answer (`no_output`) moves on. The model name the person chose is used by that
+  engine only, never by a fallback.
+- **Where things live**: settings, AI choice, watermark and last outcome per profile in
+  `<app support>/mail/account-<uid>.json`, the password in `account-<uid>.secret`, both 0600 in a
+  0700 folder, written atomically (`Store`). They are this computer's, so they stay out of the
+  database that travels to the iPad and to Drive. A purged profile's files go at the next auto-read.
+- **When**: 20 s after startup, every 30 minutes while the app is open, and on «Revisar ahora»
+  (`SyncNow`), one read at a time on a `background.Worker`; each emits `mailsync:done`. Three
+  rejected logins pause auto-reading that mailbox until new credentials or a restart.
+- **Bound methods** (`MailSyncService`): `GetMailState`, `SaveMailAccount`, `TestMailConnection`,
+  `SyncNow`, `ResyncMailFrom`, `DisconnectMail`, `ListAIEngines`, and `TestAIEngine`, which reads
+  an invented sample alert with one engine and says whether the known answer came back.
+- Tests: an in-memory IMAP server over pipes (`imapmemserver`) and a fake AI that reads the
+  synthetic emails; opt-in live test `APP_FINANCE_AI_LIVE=1` runs the sample through every ready
+  engine.

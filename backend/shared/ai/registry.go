@@ -94,7 +94,8 @@ func (r *Registry) candidates(ctx context.Context, choice Choice) []EngineID {
 
 // Extract runs req on the chosen engine, falling back as choice allows. It answers the JSON and
 // the engine that produced it. A failure that another try would repeat (KindNoOutput) is returned
-// at once; with no engine to try it answers KindNotInstalled.
+// at once; with no engine to try it answers KindNotInstalled. req.Model is used only by the
+// engine the person chose, never by a fallback.
 func (r *Registry) Extract(ctx context.Context, choice Choice, req Request) (json.RawMessage, EngineID, error) {
 	ids := r.candidates(ctx, choice)
 	if len(ids) == 0 {
@@ -102,7 +103,11 @@ func (r *Registry) Extract(ctx context.Context, choice Choice, req Request) (jso
 	}
 	var lastErr error
 	for _, id := range ids {
-		out, err := r.Engine(id).Extract(ctx, req)
+		try := req
+		if id != choice.Engine {
+			try.Model = "" // a model name belongs to the engine it was chosen for
+		}
+		out, err := r.Engine(id).Extract(ctx, try)
 		if err == nil {
 			return out, id, nil
 		}
