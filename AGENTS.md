@@ -52,7 +52,7 @@ harmless noise.
 
 ## Versions (keep aligned)
 
-- Go toolchain: language `go 1.27.0` + `toolchain go1.27.4` in `go.mod` — CI's setup-go builds with
+- Go toolchain: language `go 1.27.0` + `toolchain go1.27.5` in `go.mod` — CI's setup-go builds with
   the `toolchain` line; bump it to each security patch (`go get toolchain@go1.27.N`) when govulncheck
   flags the standard library. Node 24 LTS
   (`frontend/.nvmrc`). TypeScript stays on 5.9 until typescript-eslint supports TS 7 (7.1 API).
