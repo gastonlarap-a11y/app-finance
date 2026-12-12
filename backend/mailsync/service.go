@@ -257,7 +257,7 @@ func (s *Service) GetMailState(_ context.Context) MailStateResult {
 	return MailStateResult{Data: &MailState{
 		Configured: true, HasPassword: pwErr == nil,
 		Host: acc.Host, Port: acc.Port, Username: acc.Username, Folder: acc.Folder,
-		StartDate: acc.StartDate, AutoSync: acc.AutoSync, ReadAll: acc.ReadAll, Extra: acc.Extra,
+		StartDate: acc.StartDate, AutoSync: acc.AutoSync, ReadAll: acc.ReadAll, ReviewAll: acc.ReviewAll, Extra: acc.Extra,
 		Engine: acc.Engine, Model: acc.Model, LocalOnly: acc.LocalOnly, Fallback: acc.Fallback,
 		Syncing: syncing, LastSyncedAt: acc.LastSyncedAt, LastError: acc.LastError,
 		LastEngine: acc.LastEngine, Last: acc.Last,
@@ -334,7 +334,7 @@ func (s *Service) SaveMailAccount(_ context.Context, in AccountInput) OpResult {
 		}
 		moved := acc.Host != in.Host || acc.Username != in.Username || acc.Folder != in.Folder || acc.StartDate != in.StartDate
 		acc.Host, acc.Port, acc.Username, acc.Folder, acc.StartDate = in.Host, in.Port, in.Username, in.Folder, in.StartDate
-		acc.AutoSync, acc.ReadAll, acc.Extra = in.AutoSync, in.ReadAll, in.Extra
+		acc.AutoSync, acc.ReadAll, acc.ReviewAll, acc.Extra = in.AutoSync, in.ReadAll, in.ReviewAll, in.Extra
 		acc.Engine, acc.Model, acc.LocalOnly, acc.Fallback = in.Engine, in.Model, in.LocalOnly, in.Fallback
 		// The last error belongs to the settings that produced it (typically a rejected
 		// password): new settings start clean until they are tried.
@@ -471,6 +471,9 @@ var sampleEmail = Message{
 		"Si no reconoce esta compra, llame al 600 000 0000.",
 }
 
+// sampleCategories are what «Probar» offers the AI for the sample email (the right one is Salud).
+var sampleCategories = []string{"Supermercado", "Salud", "Transporte", "Restaurantes"}
+
 // TestAIEngine reads the sample email with one engine (no fallback) and reports what it found
 // and how long it took. An engine that cannot run answers its failure kind in Data, not an
 // error: the settings screen shows it next to that engine.
@@ -482,7 +485,7 @@ func (s *Service) TestAIEngine(ctx context.Context, engine ai.EngineID, model st
 	defer cancel()
 	start := time.Now()
 	res, _, err := readWithAI(ctx, s.ai, ai.Choice{Engine: engine}, strings.TrimSpace(model),
-		[]Message{sampleEmail}, []string{sampleEmail.MessageID})
+		[]Message{sampleEmail}, []string{sampleEmail.MessageID}, sampleCategories)
 	out := &EngineTest{Engine: engine, Millis: time.Since(start).Milliseconds()}
 	if err != nil {
 		out.ErrorKind = ai.KindOf(err)
@@ -492,9 +495,9 @@ func (s *Service) TestAIEngine(ctx context.Context, engine ai.EngineID, model st
 	out.Purchase = r.purchase && r.err == nil
 	if out.Purchase {
 		c := r.batch.Items[0]
-		out.Amount, out.Merchant, out.Date = c.Amount, c.Description, c.Date
+		out.Amount, out.Merchant, out.Date, out.Category = c.Amount, c.Description, c.Date, r.categories[0]
 		out.Correct = len(r.batch.Items) == 1 && c.Amount == "23990" && c.Date == "2026-12-10" &&
-			c.CardLastDigits == "4321" && strings.Contains(strings.ToUpper(c.Description), "FARMACIA")
+			c.CardLastDigits == "4321" && strings.Contains(strings.ToUpper(c.Description), "FARMACIA") && out.Category == "Salud"
 	}
 	return EngineTestResult{Data: out}
 }

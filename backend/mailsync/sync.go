@@ -274,7 +274,11 @@ func (s *Service) readChunk(ctx context.Context, acc *Account, uidValidity uint3
 	if acc.Engine != ai.Auto {
 		model = acc.Model
 	}
-	results, engine, err := readWithAI(ctx, s.ai, acc.choice(), model, fresh, freshRefs)
+	categories, err := finance.CategoryNames(ctx, s.db, acc.UserID)
+	if err != nil {
+		return "", err
+	}
+	results, engine, err := readWithAI(ctx, s.ai, acc.choice(), model, fresh, freshRefs, categories)
 	if err != nil {
 		if ai.Transient(err) {
 			sum.Read -= len(fresh)
@@ -289,7 +293,8 @@ func (s *Service) readChunk(ctx context.Context, acc *Account, uidValidity uint3
 			sum.Unreadable++
 		case !r.purchase:
 		default:
-			st, err := finance.StageCandidates(ctx, s.db, acc.UserID, r.batch)
+			st, err := finance.StageEmail(ctx, s.db, acc.UserID, r.batch,
+				finance.EmailOptions{Categories: r.categories, ReviewAll: acc.ReviewAll})
 			if _, invalid := errors.AsType[*shared.AppError](err); invalid {
 				sum.Unreadable++ // the inbox rejected what the AI read: not guessed
 				continue
@@ -298,7 +303,11 @@ func (s *Service) readChunk(ctx context.Context, acc *Account, uidValidity uint3
 				return engine, fmt.Errorf("staging email movements: %w", err)
 			}
 			sum.Purchases++
-			sum.Added += st.Added
+			sum.Confirmed += st.Confirmed
+			sum.Merged += st.Merged
+			for _, n := range st.Held {
+				sum.Pending += n
+			}
 			sum.Duplicates += st.Duplicates
 			sum.Reconciled += st.Reconciled
 		}
