@@ -325,3 +325,22 @@ cat >/dev/null; echo '{"is_error":false,"result":"no"}'`,
 		t.Fatal("a refused extraction was retried on another engine")
 	}
 }
+
+func TestRegistryKeepsTheChosenModelOffFallbacks(t *testing.T) {
+	reg, logs := fakeRegistry(t, map[string]string{
+		"claude": `[ "$1" = auth ] && { echo '{"loggedIn":true}'; exit 0; }; [ "$1" = --version ] && exit 0
+cat >/dev/null; echo '{"is_error":true,"result":"usage limit reached"}'; exit 1`,
+		"codex": `[ "$1" = login ] && { echo "Logged in using ChatGPT"; exit 0; }; [ "$1" = --version ] && exit 0
+printf '%s\n' "$@" > "$FAKE_LOG/codex.args"
+out=""; prev=""; for a in "$@"; do [ "$prev" = "--output-last-message" ] && out="$a"; prev="$a"; done
+cat >/dev/null; printf '{"ok":true}' > "$out"`,
+	})
+	r := req()
+	r.Model = "opus"
+	if _, used, err := reg.Extract(context.Background(), Choice{Engine: Claude, Fallback: true}, r); err != nil || used != Codex {
+		t.Fatalf("fallback → %s %v", used, err)
+	}
+	if args := readLog(t, logs, "codex.args"); strings.Contains(args, "opus") || strings.Contains(args, "--model") {
+		t.Fatalf("Claude's model reached Codex:\n%s", args)
+	}
+}

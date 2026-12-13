@@ -554,3 +554,23 @@ func TestDeleteUserSoftDeleteAndRestore(t *testing.T) {
 		t.Fatalf("ListUsers after restore = %v (err %v), want 2", list2, err)
 	}
 }
+
+// TestStagedEmailRefsIsPerProfile: the mail reader skips an email already staged — but only one
+// staged for the same profile, or one profile's inbox would hide another's purchase.
+func TestStagedEmailRefsIsPerProfile(t *testing.T) {
+	ctx := t.Context()
+	bdb := openMigrated(t)
+	batch := finance.ImportBatch{Source: finance.ImportSourceEmail, Issuer: "banco", Items: []finance.ImportCandidate{
+		{Date: "2030-01-10", Description: "FARMACIA", Amount: "23990", Reference: "<m1@test>"},
+	}}
+	if _, err := finance.StageCandidates(ctx, bdb, 1, batch); err != nil {
+		t.Fatalf("StageCandidates: %v", err)
+	}
+	refs := []string{"<m1@test>", "<m2@test>"}
+	if seen, err := finance.StagedEmailRefs(ctx, bdb, 1, refs); err != nil || !seen["<m1@test>"] || seen["<m2@test>"] {
+		t.Fatalf("owner sees %v, %v; want only <m1@test>", seen, err)
+	}
+	if seen, err := finance.StagedEmailRefs(ctx, bdb, 2, refs); err != nil || len(seen) != 0 {
+		t.Fatalf("another profile sees %v, %v; want nothing", seen, err)
+	}
+}

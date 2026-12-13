@@ -6,6 +6,7 @@ paths:
   - "frontend/src/lib/statements/**"
   - "frontend/src/components/{ImportInboxView,StatementImport,CardStatements,CsvImport}.tsx"
   - "frontend/scripts/**"
+  - "backend/mailsync/**"
 ---
 
 # Import inbox (invariant)
@@ -35,6 +36,10 @@ Detail: `ARCHITECTURE.md` §18.
   `LinkImportItemToTransfer` (no expense, no income); a repeat from another format is only
   flagged (`DuplicateItem*`, `inboxmatch.go`) — never delete or merge inbox items automatically.
 - Statement parsers live in the frontend (`frontend/src/lib/statements/`, shared by desktop and
-  web); the user uploads every statement by hand (the IMAP mail sync was removed; its migrations
-  stay under `backend/mailsync/migrations`, desktop only). Parser fixtures must be anonymized
+  web); the user uploads every statement by hand. Parser fixtures must be anonymized
   (public repo) — `frontend/scripts/pdf-runs.mjs` dumps a PDF's positioned text runs.
+- Purchase emails (desktop only, `backend/mailsync`, ARCHITECTURE §24): the AI's answer is a claim
+  — every field is validated in Go and an email that does not hold up is unreadable, never
+  repaired; one email = one batch through `StageCandidates`; an email whose reference is already
+  staged for the profile is never sent to the AI again (`StagedEmailRefs`); the watermark moves
+  only past staged chunks, so an AI that cannot run (limit, sign-in, timeout) retries next time.

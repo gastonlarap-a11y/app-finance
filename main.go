@@ -18,9 +18,11 @@ import (
 
 	"github.com/gastonlarap-a11y/app-finance/backend/diagnostics"
 	"github.com/gastonlarap-a11y/app-finance/backend/finance"
+	"github.com/gastonlarap-a11y/app-finance/backend/mailsync"
 	"github.com/gastonlarap-a11y/app-finance/backend/reminders"
 	"github.com/gastonlarap-a11y/app-finance/backend/reports"
 	"github.com/gastonlarap-a11y/app-finance/backend/settings"
+	"github.com/gastonlarap-a11y/app-finance/backend/shared/ai"
 	"github.com/gastonlarap-a11y/app-finance/backend/shared/backup"
 	"github.com/gastonlarap-a11y/app-finance/backend/shared/config"
 	"github.com/gastonlarap-a11y/app-finance/backend/shared/db"
@@ -179,6 +181,10 @@ func main() {
 		application.NewService(updatesSvc),
 		// Native due-date notifications; disables itself where they cannot work.
 		application.NewService(reminders.NewService(financeSvc, appName)),
+		// Reads the profile's mail with the AI installed on this computer (desktop only).
+		application.NewService(mailsync.NewService(bdb, session,
+			mailsync.NewStore(filepath.Join(prefs.Dir(appName), "mail")), ai.NewRegistry(),
+			func(name string, data any) { application.Get().Event.Emit(name, data) })),
 		application.NewService(diagnostics.NewDiagnosticsService()),
 		application.NewService(reports.NewReportsService()),
 		// add new services here as you create new domains

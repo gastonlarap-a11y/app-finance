@@ -874,3 +874,26 @@ func (s *FinanceService) DeleteMerchantRule(ctx context.Context, id int64) OpRes
 	res, err := s.db.NewDelete().Model((*MerchantRule)(nil)).Where("id = ? AND user_id = ?", id, s.uid()).Exec(ctx)
 	return OpResult{Error: requireOne(res, err, "regla no encontrada")}
 }
+
+// StagedEmailRefs reports which of refs already have an email item in uid's inbox (any status).
+// The mail reader asks before sending an email to the AI: an email read again (a resync, a sync
+// interrupted between staging and saving its watermark) is skipped, not re-read — the AI's
+// wording may differ the second time, and with it the item's key. A package function: the mail
+// reader is a separate service.
+func StagedEmailRefs(ctx context.Context, db bun.IDB, uid int64, refs []string) (map[string]bool, error) {
+	seen := make(map[string]bool, len(refs))
+	if len(refs) == 0 {
+		return seen, nil
+	}
+	var found []string
+	err := db.NewSelect().Model((*ImportItem)(nil)).Column("reference").Distinct().
+		Where("user_id = ? AND source = ? AND reference IN (?)", uid, ImportSourceEmail, bun.List(refs)).
+		Scan(ctx, &found)
+	if err != nil {
+		return nil, fmt.Errorf("checking staged emails: %w", err)
+	}
+	for _, r := range found {
+		seen[r] = true
+	}
+	return seen, nil
+}

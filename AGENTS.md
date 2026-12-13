@@ -73,10 +73,10 @@ harmless noise.
   (ordering and startup failures: `.claude/rules/desktop-runtime.md`).
 - **One Service per domain**: plain struct + `application.NewService(...)`; exported methods
   auto-bind to TS. Reference: `backend/finance/service.go`. Current services: `finance`, `users`,
-  `settings`, `updates` (desktop only), `reminders` (desktop only, native due-date notifications, no
-  bound methods), `diagnostics`, `reports`. Every exported method of a service becomes a binding:
-  anything one service must offer another is a package function, never a method. Dependencies
-  point one way — `reminders → finance → users → backend/shared`; `backend/shared` imports a
+  `settings`, `diagnostics`, `reports`; desktop only: `updates`, `reminders` (due-date notifications,
+  no bound methods), `mailsync` (purchase emails read by the installed AI). Every exported method of
+  a service becomes a binding: anything one service offers another is a package function. Dependencies
+  point one way — `reminders`, `mailsync` → `finance` → `users` → `backend/shared`; `backend/shared` imports a
   domain only for its `migrations` embed.FS (`backend/shared/db/migrator.go`).
 - **User scoping (invariant)**: every finance read/write filters by the user id; a query that
   forgets it leaks another profile's data. Each bound method reads `uid := s.uid()` ONCE and passes
