@@ -22,8 +22,9 @@ Cada pantalla tiene su URL (`#/resumen`, `#/config/tarjetas`…) y la app reabre
   origen (desde correo), con el conteo y la suma de lo filtrado; «Por categoría» muestra el % del gasto,
   incluye las categorías con presupuesto aún sin gasto, y un clic en una categoría filtra la tabla.
 - **Importar**: estados de cuenta de tarjeta en PDF (Itaú, Banco de Chile, Cencosud Scotiabank y CMR
-  Falabella), la cartola de Itaú en PDF y cartolas de cualquier banco en CSV. Todo llega a una bandeja
-  donde confirmas cada movimiento antes de que cuente.
+  Falabella), la cartola de Itaú en PDF y cartolas de cualquier banco en CSV (varias a la vez, o
+  arrastrándolas). Todo llega a una bandeja, que se filtra por texto y origen, donde confirmas cada
+  movimiento antes de que cuente.
 - **Gastos desde tus correos** (escritorio): la app revisa tu correo (Gmail, iCloud u otro con IMAP y una
   contraseña de aplicación que te ayuda a crear) y la IA que ya tienes instalada con tu propia cuenta
   (Claude Code, Codex, Antigravity u Ollama local, sin claves de API) reconoce las compras: las comunes
@@ -42,7 +43,7 @@ Cada pantalla tiene su URL (`#/resumen`, `#/config/tarjetas`…) y la app reabre
   proyectado, con un gráfico del saldo mes a mes que marca los meses bajo cero, y **cuotas en curso**:
   cuánto queda por tarjeta y desde qué mes se libera cada una («desde marzo pagas $140.000 menos»).
 - **Buscar**: busca gastos en todo el historial por texto (descripción/comercio), categoría, tarjeta
-  y rango de meses.
+  y rango de meses; cada resultado se edita, se elimina o abre su mes desde ahí.
 - **Ahorro**: metas con monto y fecha objetivo; cada aporte sale del disponible del mes (se muestra
   aparte de los gastos) y la app calcula cuánto ahorrar al mes para llegar a tiempo.
 - **Tendencia**: en el mes, comparación con el mes anterior y el promedio de 6 meses (total y por

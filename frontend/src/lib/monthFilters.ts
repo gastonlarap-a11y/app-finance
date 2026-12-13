@@ -36,7 +36,7 @@ export function categoriesOf(m: Movimiento): string[] {
 }
 
 // fold drops case and accents, so "cafe" finds "Café".
-function fold(s: string): string {
+export function fold(s: string): string {
   return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 }
 

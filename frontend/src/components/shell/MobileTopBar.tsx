@@ -1,18 +1,35 @@
 import { useEffect, useRef } from 'react'
-import { Menu as MenuIcon, Wallet } from 'lucide-react'
+import { useSetAtom } from 'jotai'
+import { Command, Inbox, Menu as MenuIcon, Wallet } from 'lucide-react'
+import { paletteOpenAtom } from '@/atoms/finance'
+import { Link } from '../Link'
 import { IconButton } from '../ui'
-import { Sidebar } from './Sidebar'
+import { Sidebar, usePendingImports } from './Sidebar'
 
 // MobileTopBar replaces the sidebar on narrow screens (phone, iPad split view):
-// the menu button opens the same navigation as a drawer.
+// the menu button opens the same navigation as a drawer. «Ir a…» and what
+// waits in the inbox stay one tap away, as in the sidebar.
 export function MobileTopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
+  const pending = usePendingImports()
+  const setPalette = useSetAtom(paletteOpenAtom)
   return (
     <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-panel px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
       <IconButton label="Abrir el menú" icon={MenuIcon} onClick={onOpenMenu} />
       <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-accent text-on-accent">
         <Wallet className="size-4" />
       </span>
-      <span className="font-semibold tracking-tight text-fg">App Finance</span>
+      <span className="flex-1 truncate font-semibold tracking-tight text-fg">App Finance</span>
+      {pending > 0 && (
+        <Link
+          to={{ page: 'importar', tab: 'bandeja' }}
+          className="flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-caution-fg hover:bg-sunken"
+        >
+          <Inbox aria-hidden="true" className="size-4" />
+          <span className="tabular-nums">{pending}</span>{' '}
+          <span className="sr-only">{pending === 1 ? 'movimiento por revisar' : 'movimientos por revisar'}</span>
+        </Link>
+      )}
+      <IconButton label="Ir a…" icon={Command} onClick={() => setPalette(true)} />
     </header>
   )
 }

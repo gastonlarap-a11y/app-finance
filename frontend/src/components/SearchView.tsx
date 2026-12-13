@@ -8,16 +8,21 @@ import { useInvalidate, useVersion } from '@/atoms/refresh'
 import { useQuery } from '@/lib/useQuery'
 import { formatCLP, formatDate, periodLabel, todayISO } from '@/lib/format'
 import { exportBasename, searchTable } from '@/lib/exportTables'
-import { SearchX } from 'lucide-react'
+import { CalendarDays, Pencil, SearchX, Trash2 } from 'lucide-react'
+import { failed } from '@/lib/result'
+import type { Expense, ExpenseHit, SplitInput } from '@/services/finance'
+import { ExpenseForm } from './ExpenseForm'
 import { categoryLooks } from '@/lib/look'
 import {
   BankCodes,
   BankDescription,
   Button,
+  ConfirmDialog,
   EmptyState,
   ExpenseNote,
   Field,
   LookIcon,
+  Menu,
   QueryError,
   Section,
   Select,
@@ -56,12 +61,30 @@ export function SearchView({ initialText = '' }: { initialText?: string }) {
   const [fromPeriod, setFromPeriod] = useState('')
   const [toPeriod, setToPeriod] = useState('')
   const [limit, setLimit] = useState(PAGE)
+  const [editing, setEditing] = useState<{ expense: Expense; tags: string[]; splits: SplitInput[] } | null>(null)
+  const [deleting, setDeleting] = useState<Expense | null>(null)
   const debouncedText = useDebounced(text.trim(), DEBOUNCE_MS)
 
   const options = useQuery(`options:${version}`, async () => {
-    const [cats, cards, tags] = await Promise.all([FinanceService.ListCategories(), FinanceService.ListCards(), FinanceService.ListTags()])
-    return { categories: cats.map((c) => c.name), looks: categoryLooks(cats), cards, tags: tags.map((t) => t.name) }
+    const [cats, cards, tags, mers] = await Promise.all([
+      FinanceService.ListCategories(),
+      FinanceService.ListCards(),
+      FinanceService.ListTags(),
+      FinanceService.ListMerchants(),
+    ])
+    return { categories: cats.map((c) => c.name), looks: categoryLooks(cats), cards, tags: tags.map((t) => t.name), merchants: mers.map((m) => m.name) }
   })
+
+  // The form edits a split with its stored parts, so they are read before it opens.
+  async function editExpense(hit: ExpenseHit) {
+    const splits = await FinanceService.GetExpenseSplits(hit.expense.id)
+    if (!failed(splits)) setEditing({ expense: hit.expense, tags: hit.tags, splits: splits.data ?? [] })
+  }
+
+  async function removeExpense(id: number) {
+    // Its import item (if any) reopens and its statement lines unlink.
+    if (!failed(await FinanceService.DeleteExpense(id))) invalidate('ledger', 'imports')
+  }
 
   const criteria: SearchCriteria = {
     text: debouncedText,
@@ -238,18 +261,23 @@ export function SearchView({ initialText = '' }: { initialText?: string }) {
                         {!unico && <div className="text-xs text-fg-subtle">{formatCLP(ex.installmentAmount)} / mes</div>}
                       </td>
                       <td className={`${tbl.td} text-right`}>
-                        {hit.firstPeriod && (
-                          <button
-                            type="button"
-                            className="whitespace-nowrap text-xs font-medium text-accent-fg underline-offset-2 hover:underline"
-                            onClick={() => {
-                              setPeriod(hit.firstPeriod)
-                              navigate({ page: 'resumen' })
-                            }}
-                          >
-                            Ver mes
-                          </button>
-                        )}
+                        <Menu
+                          label={`Acciones de ${ex.description}`}
+                          items={[
+                            // void: a rejected read reaches the app-wide unhandled-rejection toast (lib/unhandled).
+                            { label: 'Editar', icon: Pencil, onSelect: () => void editExpense(hit) },
+                            {
+                              label: 'Ver mes',
+                              icon: CalendarDays,
+                              disabled: !hit.firstPeriod,
+                              onSelect: () => {
+                                setPeriod(hit.firstPeriod)
+                                navigate({ page: 'resumen' })
+                              },
+                            },
+                            { label: 'Eliminar', icon: Trash2, tone: 'danger', onSelect: () => setDeleting(ex) },
+                          ]}
+                        />
                       </td>
                     </tr>
                   )
@@ -268,6 +296,23 @@ export function SearchView({ initialText = '' }: { initialText?: string }) {
             </div>
           )}
         </Section>
+      )}
+
+      {editing && options.data && (
+        <ExpenseForm
+          cards={options.data.cards}
+          categories={options.data.categories}
+          merchants={options.data.merchants}
+          target={{ mode: 'edit', expense: editing.expense, tags: editing.tags, splits: editing.splits }}
+          onClose={() => setEditing(null)}
+          onSaved={() => invalidate('ledger')}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog title="Eliminar gasto" onConfirm={() => removeExpense(deleting.id)} onClose={() => setDeleting(null)}>
+          ¿Eliminar «{deleting.description}»? Va a la papelera con todas sus cuotas; puedes restaurarlo desde Configuración ›
+          Papelera.
+        </ConfirmDialog>
       )}
     </div>
   )

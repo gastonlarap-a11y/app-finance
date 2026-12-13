@@ -38,7 +38,7 @@ function hit(id: number): ExpenseHit {
   }
 }
 
-const state = vi.hoisted(() => ({ requests: [] as ExpenseFilter[], exported: [] as ExportTable[] }))
+const state = vi.hoisted(() => ({ requests: [] as ExpenseFilter[], exported: [] as ExportTable[], deleted: [] as number[] }))
 
 vi.mock('@/services/finance', () => ({
   KIND_UNICO: 'unico',
@@ -46,6 +46,12 @@ vi.mock('@/services/finance', () => ({
     ListCategories: () => Promise.resolve([]),
     ListCards: () => Promise.resolve([]),
     ListTags: () => Promise.resolve([]),
+    ListMerchants: () => Promise.resolve([]),
+    GetExpenseSplits: () => Promise.resolve({ data: [] }),
+    DeleteExpense: (id: number) => {
+      state.deleted.push(id)
+      return Promise.resolve({})
+    },
     // Capped at 200 rows per request, like search.go.
     SearchExpenses: (f: ExpenseFilter) => {
       state.requests.push(f)
@@ -65,6 +71,7 @@ vi.mock('@/services/reports', () => ({
 
 beforeEach(() => {
   state.requests = []
+  state.deleted = []
   state.exported = []
 })
 
@@ -89,5 +96,18 @@ describe('SearchView', () => {
     await page.getByRole('button', { name: /CSV|Excel/ }).click()
     await vi.waitFor(() => expect(state.exported).toHaveLength(1))
     expect(state.exported[0]?.rows).toHaveLength(TOTAL)
+  })
+
+  it('edits or deletes a match from its row', async () => {
+    await render(<SearchView />)
+    await page.getByRole('button', { name: 'Acciones de Compra 1', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Editar' }).click()
+    await expect.element(page.getByRole('dialog', { name: 'Editar gasto' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancelar' }).click()
+
+    await page.getByRole('button', { name: 'Acciones de Compra 2', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Eliminar' }).click()
+    await page.getByRole('dialog', { name: 'Eliminar gasto' }).getByRole('button', { name: 'Eliminar' }).click()
+    await expect.poll(() => state.deleted).toEqual([2])
   })
 })

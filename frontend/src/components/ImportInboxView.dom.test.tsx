@@ -133,4 +133,27 @@ describe('inbox suggestions for transfers and duplicates', () => {
     await render(<ImportInboxView tab="bandeja" />)
     await expect.element(page.getByText('Categoría sugerida por la IA: Salud')).toBeVisible()
   })
+
+  it('filters a long inbox by text and origin', async () => {
+    state.items = [
+      ...[1, 2, 3, 4, 5].map((id) => item({ id, description: `COMPRA SUPER ${id}` })),
+      item({ id: 6, source: 'email', description: 'Pedido farmacia' }),
+    ]
+    await render(<ImportInboxView tab="bandeja" />)
+    await expect.element(page.getByText('6 de 6 movimientos')).toBeVisible()
+    await page.getByRole('searchbox', { name: 'Buscar en la bandeja' }).fill('farmacia')
+    await expect.element(page.getByText('1 de 6 movimientos')).toBeVisible()
+    await expect.element(page.getByText('COMPRA SUPER 1')).not.toBeInTheDocument()
+    await page.getByRole('button', { name: 'Quitar filtros' }).click()
+    await page.getByRole('combobox', { name: 'Filtrar por origen' }).selectOptions('csv')
+    await expect.element(page.getByText('5 de 6 movimientos')).toBeVisible()
+    await expect.element(page.getByText('Pedido farmacia')).not.toBeInTheDocument()
+  })
+
+  it('shows no filters for a short inbox', async () => {
+    state.items = [item({})]
+    await render(<ImportInboxView tab="bandeja" />)
+    await expect.element(page.getByText('TRANSFERENCIA A MERCADOPAGO')).toBeVisible()
+    expect(document.querySelector('input[type=search]')).toBeNull()
+  })
 })
