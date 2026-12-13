@@ -8,6 +8,7 @@ import {
   FileText,
   Layers,
   LoaderCircle,
+  Mail,
   Pencil,
   Plus,
   Receipt,
@@ -533,6 +534,13 @@ function MovementRow({
           <LookIcon look={look} size="sm" />
           <div className="min-w-0">
             <span className="line-clamp-2 max-w-[16rem] font-medium text-fg">{m.description}</span>
+            {m.fromEmail && (
+              <span className="mt-0.5 block">
+                <Badge tone="info" icon={Mail}>
+                  Desde correo
+                </Badge>
+              </span>
+            )}
             <ExpenseNote text={m.note} />
             <SplitShares shares={m.splits.map((s) => ({ category: s.category, amount: s.total }))} />
             <BankDescription text={m.bankDescription} />

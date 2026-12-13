@@ -2923,6 +2923,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         remainingCount: 0,
         tags: [],
         references: [],
+        fromEmail: false,
       })
     }
     return out
@@ -3069,6 +3070,19 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     return out
   }
 
+  // fromEmail: which of the given expenses a purchase email confirmed or completed on its own
+  // (a confirmed email item points at them; the desktop's mail reader, synced here).
+  function fromEmail(ids: readonly number[]): Set<number> {
+    const unique = [...new Set(ids)]
+    if (unique.length === 0) return new Set()
+    const rows = db.query(
+      `SELECT DISTINCT expense_id FROM import_items
+       WHERE user_id = ? AND source = ? AND status = ? AND expense_id IN (${unique.map(() => '?').join(', ')})`,
+      [uid(), ImportSourceEmail, ImportConfirmado, ...unique],
+    )
+    return new Set(rows.map((r) => asNumber(r.expense_id)))
+  }
+
   // ---------- refunds (mirror backend/finance/refund.go) ----------
 
   interface RefundRow {
@@ -3174,6 +3188,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       remainingCount: 0,
       tags: [],
       references: [],
+      fromEmail: false,
     }
   }
 
@@ -4773,6 +4788,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       const exById = expenseMapActive(insts.map((i) => i.expenseId))
       const tagsOf = tagsByExpense(insts.map((i) => i.expenseId))
       const refsOf = referencesByExpense(insts.map((i) => i.expenseId))
+      const emailOf = fromEmail(insts.map((i) => i.expenseId))
       const progressOf = cuotaProgressAt(period, insts)
 
       let extras = Money.zero()
@@ -4823,6 +4839,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           remainingCount: progressOf.get(inst.expenseId)?.remainingCount ?? 0,
           tags: tagsOf.get(inst.expenseId) ?? [],
           references: refsOf.get(inst.expenseId) ?? [],
+          fromEmail: emailOf.has(inst.expenseId),
         }
         let cat = uncategorized
         if (ex) {

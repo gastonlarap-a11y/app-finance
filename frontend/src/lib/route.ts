@@ -10,6 +10,7 @@ export const CONFIG_SECTIONS = [
   'etiquetas',
   'comercios',
   'reglas',
+  'correo',
   'respaldo',
   'perfiles',
   'papelera',
@@ -19,8 +20,9 @@ export const CONFIG_SECTIONS = [
 
 export type ConfigSection = (typeof CONFIG_SECTIONS)[number]
 
-// Sections that only exist on the desktop build (the native updater).
-export const DESKTOP_ONLY_SECTIONS: ReadonlySet<ConfigSection> = new Set(['actualizaciones'])
+// Sections that only exist on the desktop build (purchase emails read by the installed AI, the
+// native updater).
+export const DESKTOP_ONLY_SECTIONS: ReadonlySet<ConfigSection> = new Set(['correo', 'actualizaciones'])
 
 export type ImportTab = 'bandeja' | 'estados'
 

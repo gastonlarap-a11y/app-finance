@@ -22,6 +22,11 @@ Cada pantalla tiene su URL (`#/resumen`, `#/config/tarjetas`…) y la app reabre
 - **Importar**: estados de cuenta de tarjeta en PDF (Itaú, Banco de Chile, Cencosud Scotiabank y CMR
   Falabella), la cartola de Itaú en PDF y cartolas de cualquier banco en CSV. Todo llega a una bandeja
   donde confirmas cada movimiento antes de que cuente.
+- **Gastos desde tus correos** (escritorio): la app revisa tu correo (Gmail, iCloud u otro con IMAP y una
+  contraseña de aplicación que te ayuda a crear) y la IA que ya tienes instalada con tu propia cuenta
+  (Claude Code, Codex, Antigravity u Ollama local, sin claves de API) reconoce las compras: las comunes
+  se agregan solas, lo dudoso queda en la bandeja, y el estado de cuenta o la cartola que llega después
+  completa esos gastos sin duplicarlos. Se configura en Configuración › Correo e IA.
 - **Gastos fijos**: suscripciones/servicios que se trasladan automáticamente cada mes. Editar el monto de
   un mes aplica **desde ese mes en adelante** — los meses anteriores conservan su valor. Cada cargo puede
   marcarse pagado/pendiente por mes.
@@ -43,7 +48,7 @@ Cada pantalla tiene su URL (`#/resumen`, `#/config/tarjetas`…) y la app reabre
 - **Exportar**: mes, año y resultados de búsqueda a Excel (.xlsx con diálogo nativo) en desktop, o CSV
   (Compartir/Archivos) en el iPad.
 - **Configuración › Tarjetas / Cuentas / Categorías y presupuestos / Etiquetas / Comercios / Reglas de
-  importación**: todo lo que se configura una vez.
+  importación / Correo e IA**: todo lo que se configura una vez.
 - **Cuentas y transferencias**: cuentas corrientes, vista, digitales/prepago (Mercado Pago), efectivo y
   ahorro, cada una con su saldo. Una tarjeta y un gasto fijo (el dividendo por PAC) indican de qué cuenta
   se pagan; las transferencias entre tus cuentas (el sueldo que pasas a otro banco, la carga de Mercado

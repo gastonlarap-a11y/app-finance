@@ -57,6 +57,25 @@ func (s *FinanceService) referencesByExpense(ctx context.Context, uid int64, ids
 	return out, nil
 }
 
+// fromEmail reports which of the given expenses a purchase email confirmed or completed on its
+// own: a confirmed email item points at them.
+func (s *FinanceService) fromEmail(ctx context.Context, uid int64, ids []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var found []int64
+	if err := s.db.NewSelect().Model((*ImportItem)(nil)).Distinct().Column("expense_id").
+		Where("user_id = ? AND source = ? AND status = ? AND expense_id IN (?)", uid, ImportSourceEmail, ImportConfirmado, bun.List(ids)).
+		Scan(ctx, &found); err != nil {
+		return nil, fmt.Errorf("loading expenses from email: %w", err)
+	}
+	for _, id := range found {
+		out[id] = true
+	}
+	return out, nil
+}
+
 // referenceMatch is a condition on ex.id: the expense has a reference code
 // containing the LIKE pattern (escaped with '\').
 func referenceMatch(uid int64, pattern string) (string, []any) {

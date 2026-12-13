@@ -53,3 +53,4 @@ Detail: `ARCHITECTURE.md` §18.
   repaired; one email = one batch through `StageCandidates`; an email whose reference is already
   staged for the profile is never sent to the AI again (`StagedEmailRefs`); the watermark moves
   only past staged chunks, so an AI that cannot run (limit, sign-in, timeout) retries next time.
+  Its settings screen links only official pages and installers (`lib/mailsetup.ts`).

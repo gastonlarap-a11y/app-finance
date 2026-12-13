@@ -116,6 +116,9 @@ type Movimiento struct {
 	// References are the bank's codes for the expense behind a cuota, one per
 	// statement that reported it (always a list, empty when none).
 	References []string `json:"references"`
+	// FromEmail: the expense behind a cuota was added or completed by a purchase
+	// email on its own (finance.StageEmail), so the user may want a look.
+	FromEmail bool `json:"fromEmail"`
 }
 
 type CategoryTotal struct {

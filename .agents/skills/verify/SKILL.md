@@ -22,7 +22,7 @@ This is a Wails v3 desktop app — "verify" means the app actually builds, binds
 3. **Exercise the changed surface** in the window — the sidebar screens (Resumen, Importar, Buscar,
    Año, Proyección, Gastos fijos, Ahorro) or the Configuración section involved (Tarjetas, Cuentas,
    Categorías y presupuestos, Etiquetas, Comercios, Reglas, Respaldo, Perfiles, Papelera,
-   Apariencia, Actualizaciones); each has a URL (`#/config/tarjetas`) — and, for backend changes,
+   Apariencia, Actualizaciones, Correo e IA); each has a URL (`#/config/tarjetas`) — and, for backend changes,
    confirm the expected data/behavior. For user-scoping changes, switch profiles (sidebar footer)
    and confirm each profile sees only its own data.
    - To look at the native window, capture only it: get its id with a CoreGraphics window list

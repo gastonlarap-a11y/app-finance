@@ -91,6 +91,20 @@ describe('un gasto nacido de un correo y la cartola o el estado de cuenta que lo
   })
 })
 
+describe('la marca «desde correo» en el resumen del mes', () => {
+  async function movimiento(id: number) {
+    const sum = await finance.MonthlySummary('2026-08')
+    return sum.data!.movimientos.find((m) => m.expenseId === id)!
+  }
+
+  it('marca el gasto que confirmó un correo y no el anotado a mano', async () => {
+    const fromMail = await emailExpense('banco', { date: '2026-08-12', description: 'FARMACIA', amount: '23990', reference: '<f@test>' }, null, 'Salud')
+    const hand = await finance.CreateExpense('2026-08-10', 'Pan', 'Salud', '', null, 'unico', '1500', 1)
+    expect((await movimiento(fromMail)).fromEmail).toBe(true)
+    expect((await movimiento(hand.data!.id)).fromEmail).toBe(false)
+  })
+})
+
 describe('dos correos de la misma compra', () => {
   it('el comprobante de la tienda y la alerta del banco: la segunda queda marcada como posible duplicado', async () => {
     await finance.StageImport({ source: 'email', issuer: 'paris', items: [

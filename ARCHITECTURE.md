@@ -970,6 +970,17 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
 - **Bound methods** (`MailSyncService`): `GetMailState`, `SaveMailAccount`, `TestMailConnection`,
   `SyncNow`, `ResyncMailFrom`, `DisconnectMail`, `ListAIEngines`, and `TestAIEngine`, which reads
   an invented sample alert with one engine and says whether the known answer came back.
+- **Settings screen** (Configuración › Correo e IA, `components/config/MailSettings.tsx`, desktop
+  only; the PWA's `services/web/mailsync.ts` stand-in refuses every call): a guided setup that opens
+  the provider's own pages (Gmail's 2-step verification and app passwords — Gmail's IMAP is always
+  on since January 2025; iCloud's app-specific passwords; Outlook.com is not offered: it accepts only
+  OAuth) through `openExternal` (Wails `Browser.OpenURL`), one card per engine with its state,
+  «Probar» and, when not ready, the official installer and sign-in step (`lib/mailsetup.ts`, every
+  URL and command from the tool's official page), the engine choice, «solo IA local», fallback and
+  «revisar todo». `useMailSyncNotices` toasts each read's outcome for the profile on screen and
+  refetches `ledger`, `imports` and `settings` (the mailbox state lives under `settings`). An expense
+  a purchase email added or completed shows «Desde correo» in the month (`Movimiento.FromEmail`: a
+  confirmed email item points at it; Go and the web engine).
 - Tests: an in-memory IMAP server over pipes (`imapmemserver`) and a fake AI that reads the
   synthetic emails; opt-in live test `APP_FINANCE_AI_LIVE=1` runs the sample through every ready
   engine.
