@@ -984,3 +984,10 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
 - Tests: an in-memory IMAP server over pipes (`imapmemserver`) and a fake AI that reads the
   synthetic emails; opt-in live test `APP_FINANCE_AI_LIVE=1` runs the sample through every ready
   engine.
+- **Evaluating the engines on real mail** (`eval_test.go`, opt-in `APP_FINANCE_AI_EVAL=1`): the
+  truth is what the person confirmed in the inbox — each confirmed one-payment email item and the
+  expense it became, their corrections included — and the emails are fetched again from their
+  mailbox by Message-ID; every ready engine reads them and the log reports, per engine, purchases
+  found, right amount, date (±1 day), category and seconds per email. Read-only, on their computer:
+  real emails never become repository fixtures (the repo is public). It decides the «Automático»
+  order and the local model to recommend.
