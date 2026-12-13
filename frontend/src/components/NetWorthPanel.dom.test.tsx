@@ -60,4 +60,11 @@ describe('NetWorthPanel', () => {
     await expect.element(page.getByText('Sin cuentas en este año')).toBeVisible()
     expect(state.asked).toEqual([])
   })
+
+  it('says how much of the accounts follows a savings goal', async () => {
+    state.months = [{ ...month('2025-01', '2600000'), enMetas: '500000' }]
+    await render(<NetWorthPanel year={2025} />)
+    await expect.element(page.getByText(`${formatCLP('500000')} de tus cuentas están en las de tus metas de ahorro.`)).toBeVisible()
+    await expect.element(page.getByText(`${formatCLP('500000')} en metas`)).toBeVisible()
+  })
 })

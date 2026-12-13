@@ -3,6 +3,7 @@
 // decimal strings (never JS numbers); the writer (xlsx on desktop, CSV on web)
 // decides how to render them.
 import type {
+  CashFlow,
   ExpenseHit,
   ExportTable,
   MonthlySummary,
@@ -60,6 +61,41 @@ export function yearTable(y: YearSummary): ExportTable {
       ...y.months.map((m) => [monthLabel(m.period), m.ingresos, m.gastos, m.ahorro, m.balance, m.saldo]),
       ['Total', y.totalIngresos, y.totalGastos, y.totalAhorro, y.totalBalance, ''],
     ],
+  }
+}
+
+// forecastTable is Proyección's «Mes a mes», every column (the screen hides
+// some on narrow layouts).
+export function forecastTable(cash: CashFlow): ExportTable {
+  const first = cash.months[0]?.period ?? ''
+  return {
+    sheet: `Proyección ${first}`.trim(),
+    columns: [
+      { title: 'Mes', kind: 'text' },
+      { title: 'Cuotas', kind: 'money' },
+      { title: 'Fijos', kind: 'money' },
+      { title: 'Ahorro', kind: 'money' },
+      { title: 'Ingresos', kind: 'money' },
+      { title: 'Ingreso estimado', kind: 'text' },
+      { title: 'Libre', kind: 'money' },
+      { title: 'Gasto variable (est.)', kind: 'money' },
+      { title: 'Te deben', kind: 'money' },
+      { title: 'Saldo proyectado', kind: 'money' },
+      { title: 'Saldo estimado', kind: 'money' },
+    ],
+    rows: cash.months.map((m) => [
+      periodLabel(m.period),
+      m.cuotas,
+      m.fijos,
+      m.ahorro,
+      m.ingresos,
+      m.ingresoEstimado ? 'Sí' : 'No',
+      m.libre,
+      m.gastoVariable,
+      m.porCobrar,
+      m.saldoProyectado,
+      m.saldoEstimado,
+    ]),
   }
 }
 

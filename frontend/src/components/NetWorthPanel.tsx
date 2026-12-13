@@ -73,6 +73,11 @@ export function NetWorthPanel({ year }: { year: number }) {
             <div className={`text-2xl font-semibold tabular-nums ${isNegative(last.patrimonio) ? 'text-negative-fg' : 'text-fg'}`}>
               {formatCLP(last.patrimonio)}
             </div>
+            {!isZero(last.enMetas) && (
+              <p className="text-xs text-fg-muted">
+                {formatCLP(last.enMetas)} de tus cuentas están en las de tus metas de ahorro.
+              </p>
+            )}
           </div>
           {months.length > 1 && <Change from={first} to={last} />}
         </div>
@@ -105,7 +110,10 @@ export function NetWorthPanel({ year }: { year: number }) {
                       )}
                     </span>
                   </td>
-                  <td className={`${tbl.td} ${tbl.num} text-fg-muted`}>{formatCLP(m.cuentas)}</td>
+                  <td className={`${tbl.td} ${tbl.num} text-fg-muted`}>
+                    {formatCLP(m.cuentas)}
+                    {!isZero(m.enMetas) && <div className="text-xs text-fg-subtle">{formatCLP(m.enMetas)} en metas</div>}
+                  </td>
                   <td className={`${tbl.td} ${tbl.num} text-fg-muted`}>{formatCLP(m.deudaTarjetas)}</td>
                   <td className={`${tbl.td} ${tbl.num} text-fg-muted`}>{formatCLP(m.cuotasPorFacturar)}</td>
                   <td className={`${tbl.td} ${tbl.num} text-fg-muted`}>{formatCLP(m.porCobrar)}</td>

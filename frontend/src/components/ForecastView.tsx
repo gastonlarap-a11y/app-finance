@@ -8,6 +8,8 @@ import { useQuery } from '@/lib/useQuery'
 import { compare, isNegative, isZero, maxAbs, ratio, sum } from '@/lib/money'
 import { formatCLP, periodLabel } from '@/lib/format'
 import { Callout, QueryError, Section, SegmentedControl, Skeleton, StatCard, tbl } from './ui'
+import { ExportButton } from './ExportButton'
+import { exportBasename, forecastTable } from '@/lib/exportTables'
 
 const HORIZONS = [
   { value: '6', label: '6 meses' },
@@ -87,7 +89,7 @@ export function ForecastView() {
 
       <Assumptions cash={cash} />
 
-      <Section title="Mes a mes">
+      <Section title="Mes a mes" action={<ExportButton build={() => forecastTable(cash)} basename={exportBasename('proyeccion', period)} />}>
         <div className={`@container ${tbl.wrap}`}>
           <table className={tbl.table}>
             <thead className={tbl.thead}>
