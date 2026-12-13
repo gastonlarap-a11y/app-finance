@@ -8,8 +8,12 @@ import { failed } from '@/lib/result'
 import { useQuery } from '@/lib/useQuery'
 import { isZero } from '@/lib/money'
 import { formatCLP, periodLabel } from '@/lib/format'
-import { Badge, Button, Callout, ConfirmAction, Field, Modal, MoneyInput, Section, inputCls } from './ui'
+import { Badge, Button, Callout, ConfirmAction, Field, Modal, MoneyInput, Section, Select, inputCls } from './ui'
 import { useAccounts } from './Accounts'
+
+// A compact select for a row of the extras list (the panel is narrow).
+const rowSelectCls =
+  'h-7 rounded-md bg-sunken pl-2 text-xs text-fg-muted outline-none ring-1 ring-inset ring-line focus:ring-2 focus:ring-focus'
 
 export function IncomePanel() {
   const period = useAtomValue(periodAtom)
@@ -37,6 +41,7 @@ export function IncomePanel() {
   const [desc, setDesc] = useState('')
   const [amount, setAmount] = useState('')
   const [formError, setFormError] = useState('')
+  const [newAccountId, setNewAccountId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
 
   const loaded = query.status === 'success' ? query.data : undefined
@@ -79,7 +84,11 @@ export function IncomePanel() {
     setFormError('')
     setAdding(true)
     try {
-      if (!failed(await FinanceService.CreateIncome(period, desc, amount))) {
+      const res = await FinanceService.CreateIncome(period, desc, amount)
+      if (!failed(res)) {
+        // The income is saved: a failed account assignment is reported (toast)
+        // and can be redone on its row.
+        if (newAccountId !== null && res.data) failed(await FinanceService.SetIncomeAccount(res.data.id, newAccountId))
         setDesc('')
         setAmount('')
         reload()
@@ -187,9 +196,9 @@ export function IncomePanel() {
                   <span className="min-w-0 truncate text-fg">{x.description}</span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     {accounts.length > 0 && (
-                      <select
+                      <Select
                         aria-label={`Cuenta de ${x.description}`}
-                        className="h-7 rounded-md bg-sunken px-1 text-xs text-fg-muted outline-none ring-1 ring-inset ring-line focus:ring-2 focus:ring-focus"
+                        className={rowSelectCls}
                         value={x.accountId === null ? '' : String(x.accountId)}
                         onChange={(e) => void setIncomeAccount(x.id, e.target.value === '' ? null : Number(e.target.value))}
                       >
@@ -199,7 +208,7 @@ export function IncomePanel() {
                             {a.name}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     )}
                     <span className="tabular-nums text-positive-fg">{formatCLP(x.amount)}</span>
                     <ConfirmAction
@@ -243,6 +252,21 @@ export function IncomePanel() {
                 <span className="sr-only">Agregar ingreso extra</span>
               </Button>
             </div>
+            {accounts.length > 0 && (
+              <Select
+                aria-label="Cuenta del ingreso extra"
+                className={`${rowSelectCls} w-full`}
+                value={newAccountId === null ? '' : String(newAccountId)}
+                onChange={(e) => setNewAccountId(e.target.value === '' ? null : Number(e.target.value))}
+              >
+                <option value="">Sin cuenta</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={String(a.id)}>
+                    Entra a {a.name}
+                  </option>
+                ))}
+              </Select>
+            )}
             {formError && (
               <p role="alert" className="text-xs text-negative-fg">
                 {formError}

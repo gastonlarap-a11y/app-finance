@@ -47,7 +47,7 @@ Cada pantalla tiene su URL (`#/resumen`, `#/config/tarjetas`…) y la app reabre
   categoría) con un gráfico de línea.
 - **Recurrentes**: en «Fijos», detecta gastos únicos que se repiten con monto parecido y los convierte
   en gasto fijo con un clic.
-- **Exportar**: mes, año y resultados de búsqueda a Excel (.xlsx con diálogo nativo) en desktop, o CSV
+- **Exportar**: mes, año, patrimonio, proyección y resultados de búsqueda a Excel (.xlsx con diálogo nativo) en desktop, o CSV
   (Compartir/Archivos) en el iPad.
 - **Configuración › Tarjetas / Cuentas / Categorías y presupuestos / Etiquetas / Comercios / Reglas de
   importación / Correo e IA**: todo lo que se configura una vez.

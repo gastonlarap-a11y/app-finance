@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { FinanceService, KIND_CUOTAS, KIND_UNICO, type Card, type Expense, type ImportItemView, type SplitInput } from '@/services/finance'
 import { errMsg, failed } from '@/lib/result'
 import { errorText, useQuery } from '@/lib/useQuery'
@@ -23,6 +24,32 @@ function computeFirstPeriod(dateStr: string, billingDay: number): string {
   if (!dateStr) return ''
   const [year, month, day] = dateStr.split('-').map(Number)
   return periodOf({ year: year ?? 0, month: month ?? 1, day: day ?? 1 }, billingDay)
+}
+
+// The last payment kind used for a new expense, remembered per device: most
+// people buy either at once or in cuotas, so the next one starts the same way.
+// A convenience only: storage may be unavailable (private mode) and that is fine.
+const LAST_KIND_KEY = 'expense-form-last-kind'
+
+function loadLastKind(): { kind: string; total: string } {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(LAST_KIND_KEY) ?? 'null')
+    if (raw && typeof raw === 'object' && 'kind' in raw && 'total' in raw) {
+      const { kind, total } = raw
+      if ((kind === KIND_UNICO || kind === KIND_CUOTAS) && typeof total === 'string' && parseCuotas(total) !== null) return { kind, total }
+    }
+  } catch {
+    // Unreadable: the default below.
+  }
+  return { kind: KIND_CUOTAS, total: '12' }
+}
+
+function saveLastKind(kind: string, total: string): void {
+  try {
+    localStorage.setItem(LAST_KIND_KEY, JSON.stringify({ kind, total }))
+  } catch {
+    // Not persisted: the next expense starts at the default.
+  }
 }
 
 // parseCuotas validates the installments field: a whole number 1..MAX_CUOTAS.
@@ -102,7 +129,7 @@ function initialDraft(target: ExpenseFormTarget): Draft {
       }
     }
     case 'create':
-      return { description: '', amount: '', category: '', merchant: '', cardId: '', kind: KIND_CUOTAS, total: '12', date: todayISO() }
+      return { description: '', amount: '', category: '', merchant: '', cardId: '', ...loadLastKind(), date: todayISO() }
   }
 }
 
@@ -186,6 +213,17 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
   const [deferTo, setDeferTo] = useState('')
   const deferring = canDefer && deferred && deferTo !== '' && deferTo !== billedIn
 
+  // What is set under «Más opciones», named in its summary.
+  const moreFilled = [
+    foreign && 'moneda',
+    splitting && 'dividido',
+    tags.trim() !== '' && 'etiquetas',
+    note.trim() !== '' && 'nota',
+    accountId !== null && 'cuenta',
+    canDefer && deferred && 'primera cuota postergada',
+  ].filter((x): x is string => typeof x === 'string')
+  const [moreInitiallyOpen] = useState(() => moreFilled.length > 0)
+
   // Keep the expense's current category/merchant selectable even if it was
   // removed from the managed list (e.g. editing an old expense).
   const categoryOptions = category && !categories.includes(category) ? [...categories, category] : categories
@@ -264,6 +302,7 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
       }
       if (res.data && accountId !== initialAccount) failed(await FinanceService.SetExpenseAccount(res.data.id, accountId))
       if (res.data && deferring) failed(await FinanceService.DeferExpense(res.data.id, deferTo))
+      if (target.mode === 'create') saveLastKind(kind, isCuotas ? String(cuotas) : loadLastKind().total)
       onSaved()
       onClose()
     } catch (err) {
@@ -275,7 +314,17 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
 
   return (
     <Modal title={TITLES[target.mode]} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4" aria-describedby={error ? 'expense-form-error' : undefined}>
+      <form
+        onSubmit={submit}
+        // A required field left empty under a folded «Más opciones» could not be
+        // shown by the browser: open it so the field gets its message.
+        onInvalidCapture={(e) => {
+          const fold = (e.target as HTMLElement).closest('details')
+          if (fold) fold.open = true
+        }}
+        className="space-y-4"
+        aria-describedby={error ? 'expense-form-error' : undefined}
+      >
         {importItem && (
           <p className="rounded-lg bg-sunken px-3 py-2 text-sm text-fg-muted ring-1 ring-inset ring-line">
             Glosa del banco: <span className="font-mono text-fg">{importItem.description}</span> ·{' '}
@@ -326,55 +375,6 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
           </Field>
         )}
 
-        {target.mode !== 'confirm' && (
-          <div className="space-y-2 rounded-lg bg-sunken p-3 ring-1 ring-inset ring-line">
-            <div className="grid grid-cols-3 gap-3">
-              <Field label="Moneda">
-                <Select
-                  value={currency}
-                  onChange={(e) => {
-                    setCurrency(e.target.value)
-                    if (e.target.value === 'USD' && rate === '' && usdRate.data) setRate(usdRate.data)
-                  }}
-                >
-                  <option value="CLP">Pesos (CLP)</option>
-                  <option value="USD">Dólares (USD)</option>
-                  <option value="EUR">Euros (EUR)</option>
-                </Select>
-              </Field>
-              {foreign && (
-                <>
-                  <Field label={`Total en ${currency}`}>
-                    <input className={inputCls} inputMode="decimal" value={original} onChange={(e) => setOriginal(e.target.value)} placeholder="120.50" required />
-                  </Field>
-                  <Field label="Pesos por unidad">
-                    <input className={inputCls} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="950" required />
-                  </Field>
-                </>
-              )}
-            </div>
-            {foreign && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-                <span>
-                  {toPesos(original, rate) !== '' ? <>≈ {formatCLP(toPesos(original, rate))} en total.</> : 'Indica el total y la tasa.'}
-                  {currency === 'USD' && usdRate.data && <> Tu último pago en dólares fue a {usdRate.data}.</>}
-                </span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={toPesos(original, rate) === ''}
-                  onClick={() => {
-                    const pesos = toPesos(original, rate)
-                    setAmount(isCuotas && cuotas !== null ? perInstallment(pesos, cuotas) : pesos)
-                  }}
-                >
-                  Usar como monto en pesos
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-
         {isCuotas && amount && cuotas !== null && (
           <p className="text-sm text-fg-muted">
             Total de la compra: <strong className="tabular-nums text-fg">{formatCLP(times(amount, cuotas))}</strong>{' '}
@@ -412,40 +412,6 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
           </Field>
         </div>
 
-        <div className="space-y-2">
-          <label className="flex items-center gap-2 text-sm text-fg">
-            <input type="checkbox" className="size-4 accent-accent" checked={splitting} onChange={(e) => toggleSplit(e.target.checked)} />
-            Dividir entre categorías
-          </label>
-          {splitting && <SplitEditor parts={parts} onChange={editParts} total={purchaseTotal} categories={categoryOptions} />}
-        </div>
-
-        <Field label="Etiquetas (separadas por coma)">
-          <input
-            className={inputCls}
-            value={tags}
-            onChange={(e) => setTags(e.target.value)}
-            placeholder="viaje, trabajo, deducible"
-            list="expense-form-tag-options"
-          />
-          {/* Suggests the next tag after the last comma from the ones already in use. */}
-          <datalist id="expense-form-tag-options">
-            {(knownTags.data ?? []).map((t) => {
-              const done = tags.includes(',') ? tags.slice(0, tags.lastIndexOf(',') + 1) + ' ' : ''
-              return <option key={t.id} value={done + t.name} />
-            })}
-          </datalist>
-        </Field>
-
-        <Field label="Nota (opcional)" hint={`${[...note].length} de ${MAX_NOTE} caracteres. Se puede buscar.`}>
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={MAX_NOTE}
-            placeholder="Regalo de cumpleaños, reembolsable por la empresa…"
-          />
-        </Field>
-
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tarjeta">
             <Select value={cardId} onChange={(e) => setCardId(e.target.value)}>
@@ -466,36 +432,6 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
           </Field>
         </div>
 
-        <AccountSelect
-          accounts={accounts}
-          value={accountId}
-          onChange={setAccountId}
-          label="Cuenta"
-          noneLabel={cardId !== '' ? 'La de la tarjeta' : 'Sin cuenta'}
-        />
-
-        {canDefer && billedIn !== null && (
-          <div className="space-y-2">
-            <label className="flex items-center gap-2 text-sm text-fg">
-              <input
-                type="checkbox"
-                className="size-4 accent-accent"
-                checked={deferred}
-                onChange={(e) => {
-                  setDeferred(e.target.checked)
-                  if (e.target.checked && deferTo === '') setDeferTo(shiftPeriod(billedIn, 1))
-                }}
-              />
-              El banco posterga la primera cuota
-            </label>
-            {deferred && (
-              <Field label="Primera cuota en" hint="Las cuotas siguen mes a mes desde ahí.">
-                <input type="month" className={inputCls} value={deferTo} min={billedIn} onChange={(e) => setDeferTo(e.target.value)} required />
-              </Field>
-            )}
-          </div>
-        )}
-
         {firstPeriod && !(canDefer && deferred) && (
           <p className="text-xs text-fg-muted">
             Primera cuota en: <strong className="text-fg">{periodLabel(firstPeriod)}</strong>
@@ -511,6 +447,130 @@ export function ExpenseForm({ cards, categories, merchants, target, onClose, onS
             : 'Pago único: se carga una sola vez en el mes de la compra.'}
           {target.mode === 'edit' && ' Las cuotas ya pagadas no cambian: el nuevo monto se aplica a las pendientes.'}
         </p>
+
+        {/* What most purchases do not need, folded away; it opens by itself when
+            something in it is set (an edit), and its summary says what is. */}
+        <details open={moreInitiallyOpen} className="group rounded-lg ring-1 ring-inset ring-line">
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-fg hover:bg-sunken">
+            <ChevronRight aria-hidden="true" className="size-4 text-fg-subtle transition-transform group-open:rotate-90" />
+            Más opciones
+            {moreFilled.length > 0 && <span className="font-normal text-fg-muted">· {moreFilled.join(', ')}</span>}
+          </summary>
+          <div className="space-y-4 px-3 pt-1 pb-3">
+            {target.mode !== 'confirm' && (
+              <div className="space-y-2 rounded-lg bg-sunken p-3 ring-1 ring-inset ring-line">
+                <div className="grid grid-cols-3 gap-3">
+                  <Field label="Moneda">
+                    <Select
+                      value={currency}
+                      onChange={(e) => {
+                        setCurrency(e.target.value)
+                        if (e.target.value === 'USD' && rate === '' && usdRate.data) setRate(usdRate.data)
+                      }}
+                    >
+                      <option value="CLP">Pesos (CLP)</option>
+                      <option value="USD">Dólares (USD)</option>
+                      <option value="EUR">Euros (EUR)</option>
+                    </Select>
+                  </Field>
+                  {foreign && (
+                    <>
+                      <Field label={`Total en ${currency}`}>
+                        <input className={inputCls} inputMode="decimal" value={original} onChange={(e) => setOriginal(e.target.value)} placeholder="120.50" required />
+                      </Field>
+                      <Field label="Pesos por unidad">
+                        <input className={inputCls} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="950" required />
+                      </Field>
+                    </>
+                  )}
+                </div>
+                {foreign && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+                    <span>
+                      {toPesos(original, rate) !== '' ? <>≈ {formatCLP(toPesos(original, rate))} en total.</> : 'Indica el total y la tasa.'}
+                      {currency === 'USD' && usdRate.data && <> Tu último pago en dólares fue a {usdRate.data}.</>}
+                    </span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={toPesos(original, rate) === ''}
+                      onClick={() => {
+                        const pesos = toPesos(original, rate)
+                        setAmount(isCuotas && cuotas !== null ? perInstallment(pesos, cuotas) : pesos)
+                      }}
+                    >
+                      Usar como monto en pesos
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-sm text-fg">
+                <input type="checkbox" className="size-4 accent-accent" checked={splitting} onChange={(e) => toggleSplit(e.target.checked)} />
+                Dividir entre categorías
+              </label>
+              {splitting && <SplitEditor parts={parts} onChange={editParts} total={purchaseTotal} categories={categoryOptions} />}
+            </div>
+
+            <Field label="Etiquetas (separadas por coma)">
+              <input
+                className={inputCls}
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                placeholder="viaje, trabajo, deducible"
+                list="expense-form-tag-options"
+              />
+              {/* Suggests the next tag after the last comma from the ones already in use. */}
+              <datalist id="expense-form-tag-options">
+                {(knownTags.data ?? []).map((t) => {
+                  const done = tags.includes(',') ? tags.slice(0, tags.lastIndexOf(',') + 1) + ' ' : ''
+                  return <option key={t.id} value={done + t.name} />
+                })}
+              </datalist>
+            </Field>
+
+            <Field label="Nota (opcional)" hint={`${[...note].length} de ${MAX_NOTE} caracteres. Se puede buscar.`}>
+              <Textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={MAX_NOTE}
+                placeholder="Regalo de cumpleaños, reembolsable por la empresa…"
+              />
+            </Field>
+
+            <AccountSelect
+              accounts={accounts}
+              value={accountId}
+              onChange={setAccountId}
+              label="Cuenta"
+              noneLabel={cardId !== '' ? 'La de la tarjeta' : 'Sin cuenta'}
+            />
+
+            {canDefer && billedIn !== null && (
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm text-fg">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-accent"
+                    checked={deferred}
+                    onChange={(e) => {
+                      setDeferred(e.target.checked)
+                      if (e.target.checked && deferTo === '') setDeferTo(shiftPeriod(billedIn, 1))
+                    }}
+                  />
+                  El banco posterga la primera cuota
+                </label>
+                {deferred && (
+                  <Field label="Primera cuota en" hint="Las cuotas siguen mes a mes desde ahí.">
+                    <input type="month" className={inputCls} value={deferTo} min={billedIn} onChange={(e) => setDeferTo(e.target.value)} required />
+                  </Field>
+                )}
+              </div>
+            )}
+          </div>
+        </details>
 
         {importItem && (
           <div className="space-y-2 rounded-lg bg-sunken p-3 ring-1 ring-inset ring-line">

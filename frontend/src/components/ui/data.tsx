@@ -56,7 +56,8 @@ export function SplitShares({ shares }: { shares: readonly { category: string; a
 export function BankDescription({ text }: { text: string }) {
   if (text === '') return null
   return (
-    <span className="block max-w-[260px] truncate font-mono text-[11px] text-fg-subtle" title={`En el banco: ${text}`}>
+    // Wraps to a second line instead of hiding the end behind a hover-only title (touch has no hover).
+    <span className="line-clamp-2 block max-w-[260px] break-all font-mono text-[11px] text-fg-subtle">
       Banco: {text}
     </span>
   )

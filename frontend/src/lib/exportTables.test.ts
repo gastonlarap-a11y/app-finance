@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { exportBasename, monthTable, searchTable, toCsv } from '@/lib/exportTables'
+import { exportBasename, forecastTable, monthTable, searchTable, toCsv } from '@/lib/exportTables'
 import { formatCLP } from '@/lib/format'
-import type { ExpenseHit, ExportTable, MonthlySummary, Movimiento } from '@/services/contract'
+import type { CashFlow, ExpenseHit, ExportTable, MonthlySummary, Movimiento } from '@/services/contract'
 
 describe('toCsv', () => {
   it('usa ; como separador, BOM y comillas RFC 4180', () => {
@@ -97,3 +97,21 @@ describe('exportBasename', () => {
     expect(exportBasename('búsqueda', 'a/b c')).toBe('app-finance-b-squeda-a-b-c')
   })
 })
+
+describe('the forecast table', () => {
+  it('exports every month with every column, money as decimal strings', () => {
+    const cash = {
+      months: [
+        { period: '2026-12', cuotas: '100000', fijos: '50000', comprometido: '150000', ahorro: '0', ingresos: '2000000', ingresoEstimado: true,
+          libre: '1850000', saldoProyectado: '1850000', gastoVariable: '300000', porCobrar: '0', saldoEstimado: '1550000' },
+      ],
+      variable: { average: '300000', from: '2026-09', to: '2026-11', months: 3 },
+      porCobrar: '0',
+      porCobrarEn: '',
+    } as CashFlow
+    const t = forecastTable(cash)
+    expect(t.sheet).toBe('Proyección 2026-12')
+    expect(t.rows).toEqual([['Diciembre de 2026', '100000', '50000', '0', '2000000', 'Sí', '1850000', '300000', '0', '1850000', '1550000']])
+  })
+})
+

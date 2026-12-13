@@ -52,8 +52,12 @@ const visa: Card = {
   deletedAt: null,
 }
 
+// «Más opciones» folds the secondary fields away.
+const openMore = () => page.getByText('Más opciones').click()
+
 beforeEach(() => {
   state.calls = []
+  localStorage.clear()
 })
 
 describe('ExpenseForm', () => {
@@ -68,6 +72,7 @@ describe('ExpenseForm', () => {
     // Bought after the 24th cutoff: billed in February.
     await expect.element(page.getByText(/Primera cuota en:/)).toHaveTextContent('Primera cuota en: Febrero de 2030')
 
+    await openMore()
     await page.getByRole('checkbox', { name: 'El banco posterga la primera cuota' }).click()
     const first = page.getByLabelText('Primera cuota en')
     await expect.element(first).toHaveValue('2030-03')
@@ -94,6 +99,7 @@ describe('ExpenseForm', () => {
     )
     await userEvent.fill(page.getByRole('textbox', { name: 'Descripción' }), 'Perfume')
     await userEvent.fill(page.getByRole('textbox', { name: /Monto por cuota/ }), '45000')
+    await openMore()
     await userEvent.fill(page.getByRole('textbox', { name: 'Nota (opcional)' }), 'Regalo de cumpleaños')
     await expect.element(page.getByText('20 de 500 caracteres. Se puede buscar.')).toBeVisible()
     await page.getByRole('button', { name: 'Agregar' }).click()
@@ -135,6 +141,7 @@ describe('ExpenseForm: dividir entre categorías', () => {
     await page.getByRole('combobox', { name: 'Tipo' }).selectOptions('unico')
     await userEvent.fill(page.getByRole('textbox', { name: /Monto total/ }), amount)
     await page.getByRole('combobox', { name: 'Categoría', exact: true }).selectOptions('Comida')
+    await openMore()
     await page.getByRole('checkbox', { name: 'Dividir entre categorías' }).click()
   }
 
@@ -205,5 +212,33 @@ describe('ExpenseForm: dividir entre categorías', () => {
     await page.getByRole('button', { name: 'Guardar' }).click()
     await expect.poll(() => state.calls.map((c) => c[0])).toEqual(['UpdateExpense', 'SetExpenseSplits'])
     expect(state.calls[1]).toEqual(['SetExpenseSplits', 21, []])
+  })
+})
+
+describe('ExpenseForm: what a new expense starts from', () => {
+  const create = () =>
+    render(<ExpenseForm cards={[]} categories={[]} merchants={[]} target={{ mode: 'create' }} onClose={() => {}} onSaved={() => {}} />)
+
+  it('starts the next expense with the payment kind of the last one', async () => {
+    const first = await create()
+    await expect.element(page.getByRole('combobox', { name: 'Tipo' })).toHaveValue('cuotas')
+    await userEvent.fill(page.getByRole('textbox', { name: 'Descripción' }), 'Café')
+    await page.getByRole('combobox', { name: 'Tipo' }).selectOptions('unico')
+    await userEvent.fill(page.getByRole('textbox', { name: /Monto total/ }), '3500')
+    await page.getByRole('button', { name: 'Agregar' }).click()
+    await expect.poll(() => state.calls.map((c) => c[0])).toEqual(['CreateExpense'])
+    await first.unmount()
+
+    await create()
+    await expect.element(page.getByRole('combobox', { name: 'Tipo' })).toHaveValue('unico')
+  })
+
+  it('folds the secondary fields, and its summary names what is set', async () => {
+    await create()
+    await expect.element(page.getByRole('textbox', { name: 'Descripción' })).toBeVisible()
+    expect(document.querySelector('details')?.open).toBe(false)
+    await openMore()
+    await userEvent.fill(page.getByRole('textbox', { name: 'Nota (opcional)' }), 'Regalo')
+    await expect.element(page.getByText('· nota')).toBeVisible()
   })
 })
