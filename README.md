@@ -32,13 +32,14 @@ Cada pantalla tiene su URL (`#/resumen`, `#/config/tarjetas`…) y la app reabre
 - **Gastos fijos**: suscripciones/servicios que se trasladan automáticamente cada mes. Editar el monto de
   un mes aplica **desde ese mes en adelante** — los meses anteriores conservan su valor. Cada cargo puede
   marcarse pagado/pendiente por mes.
-- **Año**: resumen anual con balance acumulado, desglose por mes y un mapa de calor de **gasto por
-  categoría × mes** (clic en un mes para abrirlo).
+- **Año**: resumen anual con balance acumulado, promedios mensuales y tasa de ahorro, un gráfico de
+  ingresos contra gastos por mes, desglose por mes y un mapa de calor de **gasto por categoría × mes**
+  (clic en un mes para abrirlo).
 - **Presupuestos por categoría**: tope mensual por categoría que rige **desde un mes en adelante**
   (igual que los montos de gastos fijos). El mes muestra lo gastado vs. el tope y avisa al excederlo.
 - **Proyección**: próximos 6/12/24 meses con lo ya comprometido (cuotas pendientes + gastos fijos)
   contra el sueldo (el base; sin sueldo base, el último conocido) → cuánto queda libre y el saldo
-  proyectado.
+  proyectado, con un gráfico del saldo mes a mes que marca los meses bajo cero.
 - **Buscar**: busca gastos en todo el historial por texto (descripción/comercio), categoría, tarjeta
   y rango de meses.
 - **Ahorro**: metas con monto y fecha objetivo; cada aporte sale del disponible del mes (se muestra

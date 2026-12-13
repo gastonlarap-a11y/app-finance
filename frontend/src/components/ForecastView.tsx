@@ -9,6 +9,7 @@ import { compare, isNegative, isZero, maxAbs, ratio, sum } from '@/lib/money'
 import { formatCLP, periodLabel } from '@/lib/format'
 import { Callout, QueryError, Section, SegmentedControl, Skeleton, StatCard, tbl } from './ui'
 import { ExportButton } from './ExportButton'
+import { ForecastChart } from './ForecastChart'
 import { exportBasename, forecastTable } from '@/lib/exportTables'
 
 const HORIZONS = [
@@ -33,6 +34,11 @@ export function ForecastView() {
     if (res.error || !res.data) throw new Error(res.error?.message ?? 'proyección vacía')
     return res.data
   })
+
+  function openMonth(p: string) {
+    setPeriod(p)
+    navigate({ page: 'resumen' })
+  }
 
   if (query.status === 'error') return <QueryError message={query.error} onRetry={() => invalidate('ledger')} />
   const cash = query.data
@@ -87,6 +93,10 @@ export function ForecastView() {
         <StatCard label="Cuotas por pagar" value={formatCLP(sum(data.map((m) => m.cuotas)))} hint={`En los próximos ${months} meses`} />
       </div>
 
+      <Section title="Saldo mes a mes">
+        <ForecastChart months={data} onMonth={openMonth} />
+      </Section>
+
       <Assumptions cash={cash} />
 
       <Section title="Mes a mes" action={<ExportButton build={() => forecastTable(cash)} basename={exportBasename('proyeccion', period)} />}>
@@ -115,10 +125,7 @@ export function ForecastView() {
                     <button
                       type="button"
                       className="rounded font-medium text-fg hover:text-accent-fg hover:underline"
-                      onClick={() => {
-                        setPeriod(m.period)
-                        navigate({ page: 'resumen' })
-                      }}
+                      onClick={() => openMonth(m.period)}
                     >
                       {periodLabel(m.period)}
                     </button>

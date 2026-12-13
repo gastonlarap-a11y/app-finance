@@ -5,11 +5,12 @@ import { periodAtom } from '@/atoms/finance'
 import { navigate } from '@/lib/useRoute'
 import { useInvalidate, useVersion } from '@/atoms/refresh'
 import { useQuery } from '@/lib/useQuery'
-import { isNegative, isZero, maxAbs, ratio } from '@/lib/money'
+import { isNegative, isZero, maxAbs, pctChange, perInstallment, ratio, sum } from '@/lib/money'
 import { formatCLP, monthLabel, yearOf } from '@/lib/format'
 import { Bar, Button, EmptyState, LookIcon, QueryError, Section, Skeleton, StatCard, tbl } from './ui'
 import { ExportButton } from './ExportButton'
 import { NetWorthPanel } from './NetWorthPanel'
+import { YearChart } from './YearChart'
 import { useCategoryLooks } from './useCategoryLooks'
 import { exportBasename, yearTable } from '@/lib/exportTables'
 
@@ -64,18 +65,39 @@ export function YearView() {
     )
   }
 
-  const barMax = maxAbs(data.months.flatMap((m) => [m.gastos, m.ingresos]))
   const hasSavings = !isZero(data.totalAhorro)
+  // What the year kept of its income, whether saved in goals or left over:
+  // (ingresos − gastos) / ingresos. Unknown without income.
+  const spentPct = pctChange(data.totalGastos, data.totalIngresos)
+  const keptPct = spentPct === null ? null : -spentPct
+  // Monthly averages over the months that had any movement (the rest of the
+  // year has not happened yet, or was not recorded).
+  const active = data.months.filter((m) => !isZero(m.ingresos) || !isZero(m.gastos))
+  const avgIngresos = perInstallment(sum(active.map((m) => m.ingresos)), active.length)
+  const avgGastos = perInstallment(sum(active.map((m) => m.gastos)), active.length)
+  const perMonth = `${active.length === 1 ? 'En 1 mes' : `Promedio de ${active.length} meses`}`
 
   return (
     <div className={`space-y-6 transition-opacity ${stale ? 'opacity-60' : ''}`} aria-busy={stale}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label={`Ingresos ${year}`} value={formatCLP(data.totalIngresos)} tone="primary" />
-        <StatCard label={`Gastos ${year}`} value={formatCLP(data.totalGastos)} />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label={`Ingresos ${year}`}
+          value={formatCLP(data.totalIngresos)}
+          tone="primary"
+          hint={`${perMonth}: ${formatCLP(avgIngresos)} al mes`}
+        />
+        <StatCard label={`Gastos ${year}`} value={formatCLP(data.totalGastos)} hint={`${perMonth}: ${formatCLP(avgGastos)} al mes`} />
         <StatCard
           label={`Balance ${year}`}
           value={formatCLP(data.totalBalance)}
           tone={isNegative(data.totalBalance) ? 'danger' : 'success'}
+          hint={hasSavings ? `Después de ${formatCLP(data.totalAhorro)} a tus metas de ahorro` : undefined}
+        />
+        <StatCard
+          label="Tasa de ahorro"
+          value={keptPct === null ? '—' : `${keptPct} %`}
+          tone={keptPct === null ? 'default' : keptPct < 0 ? 'danger' : 'success'}
+          hint={keptPct === null ? 'Sin ingresos registrados' : 'De tus ingresos, lo que no se gastó (metas incluidas)'}
         />
       </div>
 
@@ -134,19 +156,7 @@ export function YearView() {
             Saldo real, conciliado con el banco.
           </p>
         )}
-        <div className="mt-5 grid grid-cols-12 items-end gap-1" style={{ height: 88 }} aria-hidden="true">
-          {data.months.map((m) => (
-            <div key={m.period} className="flex flex-col items-center gap-1" title={`${monthLabel(m.period)}: ${formatCLP(m.gastos)}`}>
-              <div className="flex h-16 w-full items-end">
-                <div
-                  className={`w-full rounded-t-md ${m.alcanza ? 'bg-accent' : 'bg-negative-fg'}`}
-                  style={{ height: `${Math.round(ratio(m.gastos, barMax) * 100)}%` }}
-                />
-              </div>
-              <span className="text-[10px] text-fg-subtle">{monthLabel(m.period).slice(0, 3)}</span>
-            </div>
-          ))}
-        </div>
+        <YearChart months={data.months} onMonth={goToMonth} />
       </Section>
 
       {data.categoriaMeses.length > 0 && (
