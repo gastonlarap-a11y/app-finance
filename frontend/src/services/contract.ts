@@ -1327,6 +1327,7 @@ export interface MailSyncSummary {
   read: number
   purchases: number
   unreadable: number
+  noAmount: number // purchases whose email shows no amount (order confirmations)
   confirmed: number // became expenses on their own
   merged: number // completed an expense entered by hand
   pending: number // left in the inbox

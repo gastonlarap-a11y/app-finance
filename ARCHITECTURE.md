@@ -931,7 +931,10 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
 - **Incremental and read-only**: the folder is opened read-only and bodies fetched with `Peek`
   (nothing is marked read). The watermark (`UIDValidity` + `LastUID`) moves past each chunk of
   `readBatch` (10) emails once its movements are staged; a server that reset its UIDs is searched
-  by date again. The first read starts at the configured date (today by default), never earlier.
+  by date again. The first read starts at the configured date (today by default), never earlier;
+  after it only newer emails are read. «Volver a leer desde…» in the status block
+  (`ResyncMailFrom` + `SyncNow`) forgets the watermark and reads from a chosen date again — the
+  settings form shows the start date only before the first connection.
 - **Never twice**: before the AI, every email whose reference (`Message-ID`, else
   `imap:<uidvalidity>:<uid>`) already has an `email` item for that profile is skipped
   (`finance.StagedEmailRefs`): the AI's wording may differ on a second read, and with it the
@@ -943,8 +946,12 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
   answer is a claim: every movement is checked (`candidate`) — amount digits only (a thousands
   separator is refused, not guessed), whole pesos for CLP, ISO currency, a date within 45 days
   before and 1 after the email, 4-digit card or none, 1–72 cuotas, `gasto`/`abono` — and an email
-  whose answer does not hold up counts as unreadable; nothing is repaired. Amounts and indexes are
-  read as strings or numbers (`loose`), because a local model ignores the schema's types.
+  whose answer does not hold up counts as unreadable; nothing is repaired, and the reason goes to
+  the app log with the sender's domain only. A purchase whose every movement lacks an amount is an
+  order confirmation (a store's «Compraste…» lists the products, not the price): counted apart
+  (`NoAmount`), never staged nor toasted — the payment's own email or the statement brings it.
+  Amounts and indexes are read as strings or numbers (`loose`), because a local model ignores the
+  schema's types.
 - **When the AI cannot run** (usage limit, signed out, timeout, Ollama down): the read stops before
   that chunk, records the reason in Spanish (`aiErrorText`) and the next read retries those emails;
   only an unusable answer (`no_output`) moves on. The model name the person chose is used by that

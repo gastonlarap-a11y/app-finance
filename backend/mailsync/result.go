@@ -38,6 +38,7 @@ type SyncSummary struct {
 	Read       int `json:"read"`       // sent to the AI
 	Purchases  int `json:"purchases"`  // the AI found a purchase in them
 	Unreadable int `json:"unreadable"` // the AI's answer for them did not hold up
+	NoAmount   int `json:"noAmount"`   // purchases whose email shows no amount (order confirmations)
 	Confirmed  int `json:"confirmed"`  // movements that became expenses on their own
 	Merged     int `json:"merged"`     // movements that completed an expense entered by hand
 	Pending    int `json:"pending"`    // movements left in the inbox for the user

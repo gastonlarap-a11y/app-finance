@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { EngineStatus, MailState, MailSyncSummary } from '@/services/contract'
-import { ENGINE_GUIDES, PROVIDERS, engineLabel, engineState, errorKindText, lastReadText, providerOf, summaryParts, syncToast } from './mailsetup'
+import { ENGINE_GUIDES, PROVIDERS, dayText, engineLabel, engineState, errorKindText, lastReadText, nextReadText, providerOf, summaryParts, syncToast } from './mailsetup'
 
 const summary = (over: Partial<MailSyncSummary> = {}): MailSyncSummary => ({
-  messages: 0, skipped: 0, read: 0, purchases: 0, unreadable: 0, confirmed: 0, merged: 0, pending: 0, duplicates: 0, reconciled: 0, ...over,
+  messages: 0, skipped: 0, read: 0, purchases: 0, unreadable: 0, noAmount: 0, confirmed: 0, merged: 0, pending: 0, duplicates: 0, reconciled: 0, ...over,
 })
 
 const engine = (id: string, label: string, state = 'ready'): EngineStatus => ({
@@ -58,5 +58,18 @@ describe('resultado de una revisión', () => {
     const done = { ...st, lastSyncedAt: '2026-12-12T13:20:00Z', lastEngine: 'claude', last: summary({ confirmed: 1 }) }
     expect(lastReadText(done, [engine('claude', 'Claude')])).toMatch(/^Revisado el .+ con Claude · 1 gasto agregado$/)
     expect(lastReadText({ ...done, last: summary() }, [])).toMatch(/sin compras nuevas$/)
+  })
+
+  it('nombra los pedidos sin monto en la revisión, pero no avisa por ellos', () => {
+    const done = { lastSyncedAt: '2026-12-12T13:20:00Z', syncing: false, lastEngine: '', last: summary({ noAmount: 3 }) } as unknown as MailState
+    expect(lastReadText(done, [])).toMatch(/· 3 pedidos sin monto \(llegan con su pago\)$/)
+    expect(syncToast({ userId: 1, summary: summary({ noAmount: 3 }) })).toBeNull()
+  })
+
+  it('dice desde dónde lee la próxima revisión', () => {
+    const fresh = { lastSyncedAt: null, startDate: '2026-11-01' } as unknown as MailState
+    expect(nextReadText(fresh)).toBe('La primera revisión lee desde el 01-11-2026.')
+    expect(nextReadText({ ...fresh, lastSyncedAt: '2026-12-12T13:20:00Z' })).toBe('La próxima revisión lee solo los correos que lleguen después de esta.')
+    expect(dayText('2026-11-01')).toBe('01-11-2026')
   })
 })

@@ -397,8 +397,9 @@ function ImportRow({
                 : `${it.installmentsTotal} cuotas${it.firstPeriod !== '' ? ` desde ${periodLabel(it.firstPeriod)}` : ''}`}
             </Badge>
           )}
-          {it.reference !== '' && (
-            // The bank's reference: the proof to quote in a dispute.
+          {it.reference !== '' && it.source !== 'email' && (
+            // The bank's reference: the proof to quote in a dispute. An email's is its Message-ID,
+            // an internal key that no bank would recognize.
             <span>
               Cód. banco <span className="select-all font-mono">{it.reference}</span>
             </span>
