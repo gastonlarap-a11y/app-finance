@@ -33,7 +33,8 @@ import (
 //	APP_FINANCE_AI_EVAL=1 go test -run TestLiveEval -v -timeout 30m ./backend/mailsync
 //
 // APP_FINANCE_AI_EVAL_LIMIT caps the emails (default 20); APP_FINANCE_AI_EVAL_USER picks the
-// profile (default: the active one).
+// profile (default: the active one); APP_FINANCE_AI_EVAL_ENGINES lists the engines to run
+// (comma-separated ids such as "ollama", default: every ready one).
 func TestLiveEval(t *testing.T) {
 	if os.Getenv("APP_FINANCE_AI_EVAL") == "" {
 		t.Skip("opt-in: set APP_FINANCE_AI_EVAL=1 (reads your real mailbox and database, read-only)")
@@ -83,7 +84,11 @@ func TestLiveEval(t *testing.T) {
 	t.Logf("%d confirmed purchase emails found in the mailbox (of %d asked)", len(msgs), len(truth))
 
 	show := os.Getenv("APP_FINANCE_AI_EVAL_SHOW") != ""
+	only := strings.FieldsFunc(os.Getenv("APP_FINANCE_AI_EVAL_ENGINES"), func(r rune) bool { return r == ',' || r == ' ' })
 	for _, st := range reg.Statuses(ctx) {
+		if len(only) > 0 && !slices.Contains(only, string(st.ID)) {
+			continue
+		}
 		if st.State != ai.StateReady {
 			t.Logf("%-8s not ready (%s)", st.ID, st.State)
 			continue

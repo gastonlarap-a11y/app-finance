@@ -907,7 +907,12 @@ The pattern follows CodeFlow's `backend/ai` (code-flow-go), reduced to that one 
   Ollama: `/api/chat` with `format: <schema>`, `think: false`, `stream: false`, temperature 0 — but
   `format` is not trusted (Ollama 0.32.6 with qwen3.6 ignored it: a bare number, a number where the
   schema said string), so the schema is also in the system prompt and the first JSON object of the
-  reply is taken; callers must validate types leniently (amount as string or number).
+  reply is taken; callers must validate types leniently (amount as string or number). Each request
+  sets `num_ctx` to what the batch needs (`contextFor`: 3 bytes a token plus room for the answer,
+  8k–32k): Ollama's default window depends on the computer's memory (4k on small ones,
+  https://docs.ollama.com/context-length), and a longer batch would reach the model cut. The local
+  model has its own timeout (`LocalTimeout`, 10 min a batch; the CLIs keep 3 min): a 27B model on
+  a laptop reads ~20 s per email, and with the 3-minute limit a 10-email batch never finished.
 - **Running a CLI** (`runCLI`): an empty temp folder as cwd (no repo's settings, hooks or MCP
   servers load), the input through stdin (agy: the work-folder file), never argv; the environment is
   the app's with only PATH replaced; own process group, and a timeout/cancel kills the whole tree;

@@ -38,6 +38,7 @@ func fakeRegistry(t *testing.T, scripts map[string]string) (*Registry, string) {
 	reg.extra = []string{bin}
 	reg.ollamaURL = "http://127.0.0.1:1" // nothing listens: Ollama is down unless a test serves it
 	reg.timeout = 10 * time.Second
+	reg.local = 10 * time.Second
 	return reg, logDir
 }
 
@@ -168,6 +169,23 @@ echo '{"status":"SUCCESS","response":"{}","structured_output":{"ok":true}}'`})
 	}
 }
 
+func TestContextFitsTheBatch(t *testing.T) {
+	tests := []struct {
+		name  string
+		input int // bytes
+		want  int
+	}{
+		{"short email", 2000, minContext},
+		{"ten long emails", 42000, 20480},
+		{"more than the cap", 200000, maxContext},
+	}
+	for _, tt := range tests {
+		if got := contextFor("instrucciones", strings.Repeat("a", tt.input)); got != tt.want {
+			t.Errorf("%s: contextFor = %d, want %d", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestATimeoutKillsTheWholeTree(t *testing.T) {
 	reg, _ := fakeRegistry(t, map[string]string{"claude": `sleep 30 & sleep 30; wait`})
 	reg.timeout = 300 * time.Millisecond
@@ -237,6 +255,9 @@ func TestOllamaExtractSendsTheSchemaAndTheEmailAsData(t *testing.T) {
 	srv := ollamaServer(t, []string{"modelo:8b"}, func(w http.ResponseWriter, body map[string]any) {
 		if body["model"] != "modelo:8b" || body["stream"] != false || body["think"] != false || body["format"] == nil {
 			t.Errorf("body = %v", body)
+		}
+		if opts, _ := body["options"].(map[string]any); opts["num_ctx"] != float64(minContext) {
+			t.Errorf("options = %v, want the window a short request needs", opts)
 		}
 		msgs, _ := body["messages"].([]any)
 		if len(msgs) != 2 || msgs[1].(map[string]any)["content"] != req().Input {
