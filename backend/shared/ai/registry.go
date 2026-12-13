@@ -13,6 +13,10 @@ import (
 // DefaultTimeout bounds one extraction: a batch of emails takes a CLI some seconds to a minute.
 const DefaultTimeout = 3 * time.Minute
 
+// LocalTimeout bounds one extraction by the local model: on the person's own computer a large
+// model reads a batch of emails in minutes, not seconds (a 27B model took ~20 s per email).
+const LocalTimeout = 10 * time.Minute
+
 // Registry builds the engines and picks one.
 type Registry struct {
 	home      string
@@ -20,8 +24,9 @@ type Registry struct {
 	http      *http.Client
 	ollamaURL string
 	timeout   time.Duration
-	extra     []string // test hook: directories searched first
-	system    []string // Homebrew & co.; tests clear it so the machine's real CLIs stay out
+	local     time.Duration // the local model's timeout
+	extra     []string      // test hook: directories searched first
+	system    []string      // Homebrew & co.; tests clear it so the machine's real CLIs stay out
 }
 
 // NewRegistry is the registry for this computer.
@@ -33,6 +38,7 @@ func NewRegistry() *Registry {
 		http:      &http.Client{},
 		ollamaURL: "http://127.0.0.1:11434",
 		timeout:   DefaultTimeout,
+		local:     LocalTimeout,
 		system:    systemDirs,
 	}
 }

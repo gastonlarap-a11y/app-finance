@@ -71,7 +71,7 @@ func (o *ollamaEngine) Detect(ctx context.Context) Status {
 }
 
 func (o *ollamaEngine) Extract(ctx context.Context, req Request) (json.RawMessage, error) {
-	run, cancel := context.WithTimeout(ctx, o.reg.timeout)
+	run, cancel := context.WithTimeout(ctx, o.reg.local)
 	defer cancel()
 	model := strings.TrimSpace(req.Model)
 	if model == "" {
@@ -84,16 +84,17 @@ func (o *ollamaEngine) Extract(ctx context.Context, req Request) (json.RawMessag
 		}
 		model = models[0]
 	}
+	system := req.Instructions + "\n\nResponde SOLO con un objeto JSON que cumpla este JSON Schema, sin texto alrededor:\n" + string(req.Schema)
 	body, err := json.Marshal(map[string]any{
 		"model":  model,
 		"stream": false,
 		"think":  false,
 		"format": req.Schema,
 		"messages": []map[string]string{
-			{"role": "system", "content": req.Instructions + "\n\nResponde SOLO con un objeto JSON que cumpla este JSON Schema, sin texto alrededor:\n" + string(req.Schema)},
+			{"role": "system", "content": system},
 			{"role": "user", "content": req.Input},
 		},
-		"options": map[string]any{"temperature": 0},
+		"options": map[string]any{"temperature": 0, "num_ctx": contextFor(system, req.Input)},
 	})
 	if err != nil {
 		return nil, &Error{Engine: Local, Kind: KindFailed, Err: err}
@@ -130,6 +131,25 @@ func (o *ollamaEngine) Extract(ctx context.Context, req Request) (json.RawMessag
 		return obj, nil
 	}
 	return nil, &Error{Engine: Local, Kind: KindNoOutput, Detail: lastLine(out.Message.Content)}
+}
+
+// Context window bounds for the local model, in tokens.
+const (
+	minContext = 8192
+	maxContext = 32768
+	// answerTokens leaves room for the JSON answer of a whole batch.
+	answerTokens = 4096
+)
+
+// contextFor is the context window (num_ctx) one request needs: Ollama's default depends on the
+// computer (4k tokens with little memory, https://docs.ollama.com/context-length), and a batch of
+// emails longer than the window reaches the model cut. A token is counted as 3 bytes, on the
+// safe side for Spanish, plus room for the answer, rounded up to 4k and kept within bounds: a
+// smaller window loads faster and takes less memory.
+func contextFor(system, input string) int {
+	need := (len(system)+len(input))/3 + answerTokens
+	need = (need + 4095) / 4096 * 4096
+	return min(max(need, minContext), maxContext)
 }
 
 // firstObject is the first JSON object in s: the whole reply, or the span from its first "{" to
