@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import {
   CheckCheck,
@@ -24,6 +24,7 @@ import {
   SOURCE_FIJO,
   SOURCE_REEMBOLSO,
   STATUS_PAGADO,
+  STATUS_PENDIENTE,
   type BudgetStatus,
   type Expense,
   type MonthlySummary,
@@ -53,6 +54,7 @@ import {
   ConfirmDialog,
   Empty,
   EmptyState,
+  Input,
   LookIcon,
   Menu,
   QueryError,
@@ -80,10 +82,19 @@ import { OnboardingChecklist } from './OnboardingChecklist'
 import { AccountBalancesPanel } from './Accounts'
 import { Link } from './Link'
 import { exportBasename, monthTable } from '@/lib/exportTables'
+import { categoriesOf, categoryRows, filterMovements, isFiltering, MOV_TYPES, NO_FILTER, totalOf, type MovFilter } from '@/lib/monthFilters'
 import { autoColor, cardColor, categoryLooks, type ColorKey, type Look } from '@/lib/look'
 
 const filterCls =
   'h-9 rounded-lg bg-panel pl-3 text-sm text-fg outline-none ring-1 ring-inset ring-line-input focus:ring-2 focus:ring-focus'
+
+// shareLabel is a category's part of the month's spending, for display only:
+// "12 %", "<1 %" for a sliver, '' for nothing.
+function shareLabel(part: string, whole: string): string {
+  if (isZero(part)) return ''
+  const pct = Math.round(ratio(part, whole) * 100)
+  return pct < 1 ? '<1 %' : `${pct} %`
+}
 
 function movKey(m: Movimiento): string {
   if (m.source === SOURCE_REEMBOLSO) return `reembolso-${m.refundId}`
@@ -120,8 +131,8 @@ export function MonthView() {
   const [editing, setEditing] = useState<{ expense: Expense; splits: SplitInput[] } | null>(null)
   const [deleting, setDeleting] = useState<Movimiento | null>(null)
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
-  const [filterCategory, setFilterCategory] = useState('')
-  const [filterCardId, setFilterCardId] = useState<number | ''>('')
+  const [filter, setFilter] = useState<MovFilter>(NO_FILTER)
+  const filtersRef = useRef<HTMLDivElement>(null)
   const [reconcile, setReconcile] = useState<ReconcileMode | null>(null)
   const [refundFor, setRefundFor] = useState<Movimiento | null>(null)
   const [cuotaFor, setCuotaFor] = useState<Movimiento | null>(null)
@@ -202,11 +213,11 @@ export function MonthView() {
   }
 
   const budgetByCategory = new Map<string, BudgetStatus>(summary.presupuestos.map((b) => [b.category, b]))
+  const catRows = categoryRows(summary.porCategoria, summary.presupuestos)
 
   // Built from the movimientos themselves (not summary.porTarjeta) so a card that
   // was since soft-deleted still shows up as a filter option for its past charges.
   // A split row is listed (and found) under each of its parts' categories.
-  const categoriesOf = (m: Movimiento) => (m.splits.length > 0 ? m.splits.map((s) => s.category) : [m.category])
   const movCategories = Array.from(new Set(summary.movimientos.flatMap(categoriesOf))).sort()
   const movCards = Array.from(
     new Map(
@@ -218,16 +229,10 @@ export function MonthView() {
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name))
 
-  const filtering = filterCategory !== '' || filterCardId !== ''
-  const filteredMovs = summary.movimientos.filter((m) => {
-    if (filterCategory && !categoriesOf(m).includes(filterCategory)) return false
-    if (filterCardId !== '' && m.cardId !== filterCardId) return false
-    return true
-  })
-  const clearFilters = () => {
-    setFilterCategory('')
-    setFilterCardId('')
-  }
+  const anyFromEmail = summary.movimientos.some((m) => m.fromEmail)
+  const filtering = isFiltering(filter)
+  const filteredMovs = filterMovements(summary.movimientos, filter)
+  const setF = (patch: Partial<MovFilter>) => setFilter((f) => ({ ...f, ...patch }))
 
   return (
     <div className={`@container space-y-6 transition-opacity ${stale ? 'opacity-60' : ''}`} aria-busy={stale}>
@@ -267,8 +272,18 @@ export function MonthView() {
               </EmptyState>
             ) : (
               <>
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <Select aria-label="Filtrar por categoría" className={filterCls} value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
+                <div ref={filtersRef} className="mb-3 flex scroll-mt-4 flex-wrap items-center gap-2">
+                  <Input
+                    type="search"
+                    aria-label="Buscar en los movimientos"
+                    placeholder="Buscar…"
+                    spellCheck={false}
+                    autoComplete="off"
+                    className={`${filterCls} w-40 pr-3`}
+                    value={filter.text}
+                    onChange={(e) => setF({ text: e.target.value })}
+                  />
+                  <Select aria-label="Filtrar por categoría" className={filterCls} value={filter.category} onChange={(e) => setF({ category: e.target.value })}>
                     <option value="">Todas las categorías</option>
                     {movCategories.map((c) => (
                       <option key={c} value={c}>
@@ -279,8 +294,8 @@ export function MonthView() {
                   <Select
                     aria-label="Filtrar por tarjeta"
                     className={filterCls}
-                    value={filterCardId}
-                    onChange={(e) => setFilterCardId(e.target.value === '' ? '' : Number(e.target.value))}
+                    value={filter.cardId}
+                    onChange={(e) => setF({ cardId: e.target.value === '' ? '' : Number(e.target.value) })}
                   >
                     <option value="">Todas las tarjetas</option>
                     {movCards.map((c) => (
@@ -289,12 +304,47 @@ export function MonthView() {
                       </option>
                     ))}
                   </Select>
+                  <Select
+                    aria-label="Filtrar por estado"
+                    className={filterCls}
+                    value={filter.status}
+                    onChange={(e) => setF({ status: e.target.value as MovFilter['status'] })}
+                  >
+                    <option value="">Pagados y pendientes</option>
+                    <option value={STATUS_PENDIENTE}>Pendientes</option>
+                    <option value={STATUS_PAGADO}>Pagados</option>
+                  </Select>
+                  <Select aria-label="Filtrar por tipo" className={filterCls} value={filter.type} onChange={(e) => setF({ type: e.target.value as MovFilter['type'] })}>
+                    <option value="">Todos los tipos</option>
+                    {MOV_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </Select>
+                  {anyFromEmail && (
+                    <Select
+                      aria-label="Filtrar por origen"
+                      className={filterCls}
+                      value={filter.fromEmail ? 'correo' : ''}
+                      onChange={(e) => setF({ fromEmail: e.target.value === 'correo' })}
+                    >
+                      <option value="">Cualquier origen</option>
+                      <option value="correo">Desde correo</option>
+                    </Select>
+                  )}
                   {filtering && (
-                    <Button variant="quiet" size="sm" onClick={clearFilters}>
+                    <Button variant="quiet" size="sm" onClick={() => setFilter(NO_FILTER)}>
                       Limpiar filtros
                     </Button>
                   )}
                 </div>
+                {filtering && filteredMovs.length > 0 && (
+                  <p className="mb-2 text-sm text-fg-muted" role="status">
+                    {filteredMovs.length} de {summary.movimientos.length} movimientos ·{' '}
+                    <span className="tabular-nums text-fg">{formatCLP(totalOf(filteredMovs))}</span>
+                  </p>
+                )}
 
                 {filteredMovs.length === 0 ? (
                   <Empty>No hay movimientos con ese filtro.</Empty>
@@ -340,18 +390,36 @@ export function MonthView() {
 
           <ReceivablesPanel period={summary.period} />
 
-          {summary.porCategoria.length > 0 && (
+          {catRows.length > 0 && (
             <Section title="Por categoría">
               <ul className="space-y-3">
-                {summary.porCategoria.map((c) => {
+                {catRows.map((c) => {
                   const budget = budgetByCategory.get(c.category)
                   const cap = budget ? sum([budget.budget, budget.carried]) : null
+                  const share = shareLabel(c.total, summary.gastos)
+                  const listed = movCategories.includes(c.category)
                   return (
                     <li key={c.category} className="text-sm">
                       <div className="flex items-center justify-between gap-3">
-                        <span className="flex w-40 shrink-0 items-center gap-2">
+                        <span className="flex w-44 shrink-0 items-center gap-2">
                           <LookIcon look={looks.byName(c.category)} size="sm" />
-                          <span className="truncate text-fg">{c.category}</span>
+                          {listed ? (
+                            // Shows only this category's movements and brings them into view.
+                            <Button
+                              variant="quiet"
+                              size="sm"
+                              className="-ml-2 min-w-0 justify-start px-2 text-fg"
+                              onClick={() => {
+                                // Alone: leftover filters could hide every row of this category.
+                                setFilter({ ...NO_FILTER, category: c.category })
+                                filtersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                              }}
+                            >
+                              <span className="truncate">{c.category}</span>
+                            </Button>
+                          ) : (
+                            <span className="truncate text-fg">{c.category}</span>
+                          )}
                         </span>
                         <div className="flex-1">
                           {budget && cap ? (
@@ -360,6 +428,7 @@ export function MonthView() {
                             <Bar fill={ratio(c.total, summary.gastos)} />
                           )}
                         </div>
+                        <span className="w-10 shrink-0 text-right text-xs tabular-nums text-fg-subtle">{share}</span>
                         <span className="w-28 shrink-0 text-right tabular-nums text-fg">{formatCLP(c.total)}</span>
                       </div>
                       {budget && cap && (
