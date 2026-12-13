@@ -115,4 +115,15 @@ describe('inbox suggestions for transfers and duplicates', () => {
     await page.getByRole('button', { name: 'Sí, descartar este' }).click()
     await expect.poll(() => state.calls).toEqual([['DiscardImportItem', 7]])
   })
+
+  it('shows the bank code of a statement line but never the Message-ID of an email', async () => {
+    state.items = [
+      item({ id: 1, description: 'COMPRA SUPERMERCADO', reference: 'OP-12345678' }),
+      item({ id: 2, source: 'email', description: 'Compra en farmacia', reference: '<abc123@correo.test>' }),
+    ]
+    await render(<ImportInboxView tab="bandeja" />)
+    await expect.element(page.getByText('OP-12345678')).toBeVisible()
+    await expect.element(page.getByText('Compra en farmacia')).toBeVisible()
+    await expect.element(page.getByText('<abc123@correo.test>')).not.toBeInTheDocument()
+  })
 })

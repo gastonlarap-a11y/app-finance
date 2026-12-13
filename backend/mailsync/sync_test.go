@@ -74,6 +74,13 @@ func readSynthetic(input string) string {
 	for _, b := range splitEmails(input) {
 		e := map[string]any{"index": b.index, "is_purchase": false, "issuer": "banco", "movements": []any{}}
 		amount, merchant := reMonto.FindStringSubmatch(b.body), reComercio.FindStringSubmatch(b.body)
+		if amount == nil && merchant != nil { // an order confirmation without the price
+			e["is_purchase"] = true
+			e["movements"] = []any{map[string]any{
+				"date": b.date, "amount": "", "currency": "CLP", "merchant": merchant[1],
+				"card_last_digits": "", "installments": 1, "kind": "gasto", "category": "",
+			}}
+		}
 		if amount != nil && merchant != nil {
 			date := b.date
 			if d := reFecha.FindStringSubmatch(b.body); d != nil {
@@ -638,5 +645,30 @@ func TestSyncReviewAllLeavesEverythingInTheInbox(t *testing.T) {
 	}
 	if got := h.sync(t); got.Confirmed != 0 || got.Pending != 1 {
 		t.Fatalf("sync = %+v, want the purchase left for review", got)
+	}
+}
+
+// A store's «Compraste…» lists the products but not the price: it is no purchase to stage and
+// no unreadable email either — the payment's own email or the statement brings the amount.
+func TestSyncCountsOrdersWithoutAnAmountApart(t *testing.T) {
+	h := newHarness(t)
+	h.deliver(t, "compras@tienda.test", "Compraste pilas recargables", "Comercio: TIENDA\nLlega mañana", day("2026-07-17"))
+	h.deliver(t, "alertas@banco.test", "Compra con tarjeta", "Monto: $16.182\nComercio: CRUZ VERDE", day("2026-07-17"))
+	h.configure(t, "2026-07-01")
+	got := h.sync(t)
+	if got.NoAmount != 1 || got.Unreadable != 0 || got.Purchases != 1 {
+		t.Fatalf("sync = %+v, want the order apart and the bank alert read", got)
+	}
+}
+
+func TestSenderDomainKeepsOnlyTheDomain(t *testing.T) {
+	for _, c := range []struct{ from, want string }{
+		{"Tienda <no-reply@tienda.test>", "tienda.test"},
+		{"alertas@banco.test", "banco.test"},
+		{"sin arroba", ""},
+	} {
+		if got := senderDomain(c.from); got != c.want {
+			t.Errorf("senderDomain(%q) = %q, want %q", c.from, got, c.want)
+		}
 	}
 }

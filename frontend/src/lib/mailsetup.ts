@@ -167,12 +167,28 @@ export function summaryParts(s: MailSyncSummary): string[] {
 }
 
 // lastReadText: "Revisado el 12-12-26 10:20 con Claude · 3 gastos agregados · 1 por revisar".
+// Orders without an amount (a store's «Compraste…») are named here but never toasted: the
+// payment's own email or the statement brings them.
 export function lastReadText(st: MailState, engines: readonly EngineStatus[]): string {
   if (!st.lastSyncedAt) return st.syncing ? 'Revisando el correo por primera vez…' : 'Aún no se ha revisado.'
   const when = new Date(st.lastSyncedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })
   const parts = summaryParts(st.last)
+  if (st.last.noAmount > 0) parts.push(plural(st.last.noAmount, 'pedido sin monto (llega con su pago)', 'pedidos sin monto (llegan con su pago)'))
   const head = `Revisado el ${when}${st.lastEngine ? ` con ${engineLabel(st.lastEngine, engines)}` : ''}`
   return [head, ...(parts.length > 0 ? parts : ['sin compras nuevas'])].join(' · ')
+}
+
+// nextReadText says where the next read starts: the start date only matters for the first one;
+// after it, only the emails that arrive later are read.
+export function nextReadText(st: MailState): string {
+  if (!st.lastSyncedAt) return `La primera revisión lee desde el ${dayText(st.startDate)}.`
+  return 'La próxima revisión lee solo los correos que lleguen después de esta.'
+}
+
+// dayText: "2026-11-01" → "01-11-2026", the calendar day as written (no time zone shift).
+export function dayText(iso: string): string {
+  const [y, m, d] = iso.split('-')
+  return y && m && d ? `${d}-${m}-${y}` : iso
 }
 
 // syncToast is the notice shown when a read ends; null = nothing worth interrupting for.

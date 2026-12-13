@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -167,25 +168,28 @@ func (l *loose) UnmarshalJSON(b []byte) error {
 
 type aiAnswer struct {
 	Emails []struct {
-		Index      loose  `json:"index"`
-		IsPurchase bool   `json:"is_purchase"`
-		Issuer     string `json:"issuer"`
-		Movements  []struct {
-			Date         string `json:"date"`
-			Amount       loose  `json:"amount"`
-			Currency     string `json:"currency"`
-			Merchant     string `json:"merchant"`
-			CardDigits   loose  `json:"card_last_digits"`
-			Installments loose  `json:"installments"`
-			Kind         string `json:"kind"`
-			Category     string `json:"category"`
-		} `json:"movements"`
+		Index      loose        `json:"index"`
+		IsPurchase bool         `json:"is_purchase"`
+		Issuer     string       `json:"issuer"`
+		Movements  []aiMovement `json:"movements"`
 	} `json:"emails"`
+}
+
+type aiMovement struct {
+	Date         string `json:"date"`
+	Amount       loose  `json:"amount"`
+	Currency     string `json:"currency"`
+	Merchant     string `json:"merchant"`
+	CardDigits   loose  `json:"card_last_digits"`
+	Installments loose  `json:"installments"`
+	Kind         string `json:"kind"`
+	Category     string `json:"category"`
 }
 
 // readEmail is what the reader made of one email.
 type readEmail struct {
 	purchase   bool
+	noAmount   bool // a purchase whose email shows no amount (an order confirmation): the payment's own email or the statement brings it
 	batch      finance.ImportBatch
 	categories []string // per movement: the AI's category, one of the profile's ("" = none)
 	err        error    // the AI's answer for this email did not hold up: it is unreadable
@@ -242,6 +246,10 @@ func readWithAI(ctx context.Context, x extractor, choice ai.Choice, model string
 		r.batch = finance.ImportBatch{Source: finance.ImportSourceEmail, Issuer: issuerOf(e.Issuer, msgs[i-1].From)}
 		if len(e.Movements) == 0 {
 			r.err = errors.New("compra sin movimientos")
+			continue
+		}
+		if !slices.ContainsFunc(e.Movements, func(m aiMovement) bool { return strings.TrimSpace(string(m.Amount)) != "" }) {
+			r.noAmount = true // e.g. a store's «Compraste…» with the products but not the price: nothing to stage, not unreadable
 			continue
 		}
 		for _, m := range e.Movements {

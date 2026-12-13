@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type SubmitEvent } from 'react'
-import { Copy, ExternalLink, FlaskConical, PlugZap, RefreshCw, ShieldCheck, Unplug } from 'lucide-react'
+import { CalendarClock, Copy, ExternalLink, FlaskConical, PlugZap, RefreshCw, ShieldCheck, Unplug } from 'lucide-react'
 import { useInvalidate, useVersion } from '@/atoms/refresh'
 import type { OpResult } from '@/services/contract'
 import { MailSyncService, openExternal, type EngineStatus, type EngineTest, type MailState } from '@/services/mailsync'
@@ -11,9 +11,11 @@ import {
   ENGINE_GUIDES,
   PROVIDERS,
   currentPlatform,
+  dayText,
   engineState,
   errorKindText,
   lastReadText,
+  nextReadText,
   providerOf,
   type ProviderId,
 } from '@/lib/mailsetup'
@@ -268,9 +270,12 @@ function MailSetup({
             Revisar solo, al abrir la app y cada 30 minutos mientras está abierta
           </Check>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Leer correos desde" hint="Cambiarla vuelve a revisar desde esa fecha (sin duplicar lo ya leído).">
-              <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-            </Field>
+            {/* Only the first read starts at a date; once connected, «Volver a leer desde…» does it. */}
+            {!state.configured && (
+              <Field label="Leer correos desde" hint="Solo para la primera revisión; después lee únicamente los correos nuevos.">
+                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+              </Field>
+            )}
             <Field label="Carpeta">
               <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="INBOX" />
             </Field>
@@ -310,14 +315,33 @@ function MailStatus({
   onRun: (kind: 'test' | 'sync', op: () => Promise<OpResult>, ok: string) => Promise<void>
   onChanged: () => void
 }) {
+  const [rereadOpen, setRereadOpen] = useState(false)
+  const [since, setSince] = useState(state.startDate || todayISO())
+  const syncing = state.syncing || busy === 'sync'
+
+  // Re-reading forgets where the last read ended and reads from `since` at once; what is already
+  // in the inbox is skipped by its reference, so nothing doubles.
+  const reread = () => {
+    setRereadOpen(false)
+    void onRun(
+      'sync',
+      async () => {
+        const res = await MailSyncService.ResyncMailFrom(since)
+        return res.error ? res : MailSyncService.SyncNow()
+      },
+      `Volviendo a leer desde el ${dayText(since)}: te aviso al terminar.`,
+    )
+  }
+
   return (
     <div className="space-y-3 rounded-lg bg-sunken p-4 ring-1 ring-inset ring-line">
       <p className="text-sm text-fg">
         Conectado como <strong>{state.username}</strong>
       </p>
-      <p className="text-xs text-fg-muted" aria-live="polite">
-        {lastReadText(state, engines)}
-      </p>
+      <div className="space-y-1 text-xs" aria-live="polite">
+        <p className="text-fg-muted">{lastReadText(state, engines)}</p>
+        <p className="text-fg-subtle">{nextReadText(state)}</p>
+      </div>
       {state.lastError && (
         <Callout tone="negative" role="alert">
           {state.lastError}
@@ -328,11 +352,21 @@ function MailStatus({
           variant="secondary"
           size="sm"
           icon={RefreshCw}
-          loading={state.syncing || busy === 'sync'}
+          loading={syncing}
           disabled={busy !== null || state.syncing}
           onClick={() => void onRun('sync', () => MailSyncService.SyncNow(), 'Revisando el correo: te aviso al terminar.')}
         >
           {state.syncing ? 'Revisando…' : 'Revisar ahora'}
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={CalendarClock}
+          disabled={busy !== null || state.syncing}
+          aria-expanded={rereadOpen}
+          onClick={() => setRereadOpen((open) => !open)}
+        >
+          Volver a leer desde…
         </Button>
         <Button
           variant="secondary"
@@ -357,6 +391,30 @@ function MailStatus({
           />
         </span>
       </div>
+      {rereadOpen && (
+        // Not a <form>: this block sits inside the settings form, and Enter must not save it.
+        <div className="flex flex-wrap items-end gap-2 rounded-md bg-panel p-3 ring-1 ring-inset ring-line">
+          <Field label="Volver a leer desde" hint="Lo que ya está en Importar no se duplica. Los correos que no eran compras vuelven a pasar por la IA.">
+            <Input
+              type="date"
+              value={since}
+              max={todayISO()}
+              onChange={(e) => setSince(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                e.preventDefault()
+                if (since) reread()
+              }}
+            />
+          </Field>
+          <Button size="sm" icon={RefreshCw} disabled={!since || syncing} onClick={reread}>
+            Volver a leer
+          </Button>
+          <Button variant="quiet" size="sm" onClick={() => setRereadOpen(false)}>
+            Cancelar
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

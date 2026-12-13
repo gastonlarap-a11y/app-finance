@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"slices"
 	"strconv"
@@ -287,16 +288,21 @@ func (s *Service) readChunk(ctx context.Context, acc *Account, uidValidity uint3
 		sum.Unreadable += len(fresh) // the AI ran but its answer was unusable: move on
 		return engine, nil
 	}
-	for _, r := range results {
+	for i, r := range results {
 		switch {
 		case r.err != nil:
 			sum.Unreadable++
+			// The reason, never the email's text: the log is for telling why, not what was bought.
+			slog.Warn("mailsync: unreadable email", "user", acc.UserID, "from", senderDomain(fresh[i].From), "reason", r.err)
+		case r.noAmount:
+			sum.NoAmount++
 		case !r.purchase:
 		default:
 			st, err := finance.StageEmail(ctx, s.db, acc.UserID, r.batch,
 				finance.EmailOptions{Categories: r.categories, ReviewAll: acc.ReviewAll})
-			if _, invalid := errors.AsType[*shared.AppError](err); invalid {
+			if appErr, invalid := errors.AsType[*shared.AppError](err); invalid {
 				sum.Unreadable++ // the inbox rejected what the AI read: not guessed
+				slog.Warn("mailsync: unreadable email", "user", acc.UserID, "from", senderDomain(fresh[i].From), "reason", appErr.Message)
 				continue
 			}
 			if err != nil {
@@ -347,4 +353,13 @@ func messageRef(messageID string, uidValidity uint32, uid imap.UID) string {
 		return messageID
 	}
 	return fmt.Sprintf("imap:%d:%d", uidValidity, uid)
+}
+
+// senderDomain is the part of a From address after the @, for logs: which sender, not who.
+func senderDomain(from string) string {
+	_, domain, ok := strings.Cut(from, "@")
+	if !ok {
+		return ""
+	}
+	return strings.TrimRight(domain, "> ")
 }

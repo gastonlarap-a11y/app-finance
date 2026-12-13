@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-react'
 import type { EngineStatus, MailAccountInput, MailState } from '@/services/contract'
 import { MailSettings } from './MailSettings'
 
-const blankSummary = { messages: 0, skipped: 0, read: 0, purchases: 0, unreadable: 0, confirmed: 0, merged: 0, pending: 0, duplicates: 0, reconciled: 0 }
+const blankSummary = { messages: 0, skipped: 0, read: 0, purchases: 0, unreadable: 0, noAmount: 0, confirmed: 0, merged: 0, pending: 0, duplicates: 0, reconciled: 0 }
 
 const notConfigured: MailState = {
   configured: false, hasPassword: false, host: '', port: 0, username: '', folder: '', startDate: '', autoSync: false,
@@ -36,6 +36,10 @@ vi.mock('@/services/mailsync', () => ({
     },
     TestMailConnection: () => {
       st.calls.push('test')
+      return Promise.resolve({})
+    },
+    ResyncMailFrom: (since: string) => {
+      st.calls.push(`resync:${since}`)
       return Promise.resolve({})
     },
     SyncNow: () => {
@@ -102,5 +106,20 @@ describe('MailSettings', () => {
     await expect.element(page.getByText('Aún no se ha revisado.')).toBeVisible()
     await page.getByRole('button', { name: 'Revisar ahora' }).click()
     await expect.poll(() => st.calls).toEqual(['sync'])
+  })
+
+  it('reads again from a chosen date, and hides the first-read date once connected', async () => {
+    st.mail = {
+      ...notConfigured, configured: true, hasPassword: true, host: 'imap.gmail.com', username: 'persona@example.com', startDate: '2026-12-01',
+      lastSyncedAt: '2026-12-12T13:20:00Z',
+    }
+    await render(<MailSettings />)
+    await expect.element(page.getByText('La próxima revisión lee solo los correos que lleguen después de esta.')).toBeVisible()
+    await expect.element(page.getByLabelText('Leer correos desde')).not.toBeInTheDocument()
+
+    await page.getByRole('button', { name: 'Volver a leer desde…' }).click()
+    await userEvent.fill(page.getByLabelText('Volver a leer desde'), '2026-11-01')
+    await page.getByRole('button', { name: 'Volver a leer', exact: true }).click()
+    await expect.poll(() => st.calls).toEqual(['resync:2026-11-01', 'sync'])
   })
 })
