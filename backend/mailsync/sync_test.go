@@ -43,6 +43,7 @@ var (
 	reMonto    = regexp.MustCompile(`Monto: \$([\d.]+)`)
 	reComercio = regexp.MustCompile(`Comercio: ([^\n]+)`)
 	reFecha    = regexp.MustCompile(`Fecha compra: (\d{4}-\d{2}-\d{2})`)
+	reCat      = regexp.MustCompile(`Categoria: ([^\n]+)`)
 )
 
 func (f *fakeAI) Extract(_ context.Context, choice ai.Choice, req ai.Request) (json.RawMessage, ai.EngineID, error) {
@@ -78,10 +79,14 @@ func readSynthetic(input string) string {
 			if d := reFecha.FindStringSubmatch(b.body); d != nil {
 				date = d[1]
 			}
+			category := ""
+			if c := reCat.FindStringSubmatch(b.body); c != nil {
+				category = c[1]
+			}
 			e["is_purchase"] = true
 			e["movements"] = []any{map[string]any{
 				"date": date, "amount": strings.ReplaceAll(amount[1], ".", ""), "currency": "CLP",
-				"merchant": merchant[1], "card_last_digits": "", "installments": 1, "kind": "gasto",
+				"merchant": merchant[1], "card_last_digits": "", "installments": 1, "kind": "gasto", "category": category,
 			}}
 		}
 		emails = append(emails, e)
@@ -273,7 +278,7 @@ func TestSyncIsIncrementalReadOnlyAndPrefiltered(t *testing.T) {
 	h.configure(t, "2026-07-01")
 
 	first := h.sync(t)
-	want := SyncSummary{Messages: 4, Skipped: 1, Read: 3, Purchases: 2, Added: 2}
+	want := SyncSummary{Messages: 4, Skipped: 1, Read: 3, Purchases: 2, Pending: 2}
 	if first != want {
 		t.Fatalf("first sync = %+v, want %+v (the newsletter skipped, the old email never fetched)", first, want)
 	}
@@ -301,7 +306,7 @@ func TestSyncIsIncrementalReadOnlyAndPrefiltered(t *testing.T) {
 	}
 
 	h.deliver(t, "alertas@banco.test", "Compra con tarjeta", "Monto: $2.000\nComercio: NOTARIO", day("2026-07-24"))
-	if next := h.sync(t); next != (SyncSummary{Messages: 1, Read: 1, Purchases: 1, Added: 1}) {
+	if next := h.sync(t); next != (SyncSummary{Messages: 1, Read: 1, Purchases: 1, Pending: 1}) {
 		t.Fatalf("sync after a new alert = %+v, want just that one", next)
 	}
 }
@@ -310,7 +315,7 @@ func TestSyncNeverRereadsAStagedEmail(t *testing.T) {
 	h := newHarness(t)
 	h.deliver(t, "alertas@banco.test", "Compra con tarjeta", "Monto: $16.182\nComercio: CRUZ VERDE", day("2026-07-17"))
 	h.configure(t, "2026-07-01")
-	if first := h.sync(t); first.Added != 1 {
+	if first := h.sync(t); first.Pending != 1 {
 		t.Fatalf("first sync = %+v", first)
 	}
 	// A resync (or a read interrupted before its watermark was saved) meets the same email: it
@@ -345,7 +350,7 @@ func TestSyncPausesWhenTheAICannotRun(t *testing.T) {
 	}
 
 	h.ai.fail = nil
-	if got := h.sync(t); got.Added != 1 {
+	if got := h.sync(t); got.Pending != 1 {
 		t.Fatalf("sync after the limit lifted = %+v, want the email read now", got)
 	}
 	if acc := h.account(t); acc.LastError != "" {
@@ -384,14 +389,14 @@ func TestSyncFallsBackToDateWhenUIDsReset(t *testing.T) {
 	h := newHarness(t)
 	h.deliver(t, "alertas@banco.test", "Compra con tarjeta", "Monto: $16.182\nComercio: CRUZ VERDE", day("2026-07-17"))
 	h.configure(t, "2026-07-01")
-	if first := h.sync(t); first.Added != 1 {
+	if first := h.sync(t); first.Pending != 1 {
 		t.Fatalf("first sync = %+v", first)
 	}
 	if _, err := h.svc.store.Update(1, func(a *Account) *Account { a.UIDValidity = 999; return a }); err != nil {
 		t.Fatalf("simulate reset: %v", err)
 	}
 	// The read restarts by date; the email already staged is skipped by reference.
-	if got := h.sync(t); got.Added != 0 || got.Duplicates != 1 {
+	if got := h.sync(t); got.Pending != 0 || got.Duplicates != 1 {
 		t.Fatalf("sync after UIDVALIDITY change = %+v, want the email as a duplicate", got)
 	}
 }
@@ -588,5 +593,50 @@ func TestLoginErrorExplainsGmailAppPasswords(t *testing.T) {
 	}
 	if got := errorText(other); got != other.Message {
 		t.Fatalf("errorText = %q, want only the message", got)
+	}
+}
+
+func TestSyncConfirmsPlainPurchasesAndLeavesTheRestForReview(t *testing.T) {
+	ctx := t.Context()
+	h := newHarness(t)
+	fin := finance.NewFinanceService(h.svc.db, h.svc.session)
+	if r := fin.CreateCategory(ctx, "Salud"); r.Error != nil {
+		t.Fatalf("CreateCategory: %v", r.Error)
+	}
+	h.deliver(t, "alertas@banco.test", "Compra con tarjeta", "Monto: $16.182\nComercio: CRUZ VERDE\nCategoria: salud", day("2026-07-17"))
+	h.deliver(t, "alertas@banco.test", "Compra con tarjeta", "Monto: $5.990\nComercio: ENTEL\nCategoria: Telefonía", day("2026-07-18"))
+	h.configure(t, "2026-07-01")
+
+	got := h.sync(t)
+	if got.Confirmed != 1 || got.Pending != 1 {
+		t.Fatalf("sync = %+v, want the pharmacy confirmed and the phone bill (no such category) left for review", got)
+	}
+	if !strings.Contains(h.ai.calls[0].Instructions, "Categorías permitidas: Salud.") ||
+		!strings.Contains(string(h.ai.calls[0].Schema), `"enum":["(sin categoría)","Salud"]`) {
+		t.Fatalf("the AI was not limited to the profile's categories:\n%s\n%s", h.ai.calls[0].Instructions, h.ai.calls[0].Schema)
+	}
+	exp, err := fin.ListExpenses(ctx, "2026-07")
+	if err != nil || len(exp) != 1 || exp[0].Description != "CRUZ VERDE" || exp[0].Category != "Salud" {
+		t.Fatalf("expenses = %+v / %v", exp, err)
+	}
+	if p := h.pending(t); len(p) != 1 || p[0].Description != "ENTEL" {
+		t.Fatalf("pending = %+v", p)
+	}
+}
+
+func TestSyncReviewAllLeavesEverythingInTheInbox(t *testing.T) {
+	ctx := t.Context()
+	h := newHarness(t)
+	if r := finance.NewFinanceService(h.svc.db, h.svc.session).CreateCategory(ctx, "Salud"); r.Error != nil {
+		t.Fatalf("CreateCategory: %v", r.Error)
+	}
+	h.deliver(t, "alertas@banco.test", "Compra con tarjeta", "Monto: $16.182\nComercio: CRUZ VERDE\nCategoria: Salud", day("2026-07-17"))
+	in := input("2026-07-01")
+	in.ReviewAll = true
+	if r := h.svc.SaveMailAccount(ctx, in); r.Error != nil {
+		t.Fatalf("SaveMailAccount: %v", r.Error)
+	}
+	if got := h.sync(t); got.Confirmed != 0 || got.Pending != 1 {
+		t.Fatalf("sync = %+v, want the purchase left for review", got)
 	}
 }

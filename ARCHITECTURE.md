@@ -716,7 +716,14 @@ expense until the user confirms it:
   - A card expense entered by hand is placed by the windows its card's statements printed: first each statement's billed period, then the next period it announced. The card's billing day covers only the dates no statement reached. It may be 1–31 (a day outside is refused, never swapped): in a month without that day the cutoff falls on its last day (`periodOf`).
   - Statements link to the one live card holding their last digits. Saving a card's digits relinks them (`relinkStatements`), so the national and international statements land on the same card.
 - **Purchase emails** (desktop): the mail reader (§24) stages what the AI read from each purchase
-  email with source `email`, one batch per email, through the same `StageCandidates`. Its old
+  email with source `email`, one batch per email, through `StageEmail` (§24: it confirms the plain
+  ones itself). When the statement or cartola line of an email already confirmed arrives, it
+  reconciles with the email item and **completes** its expense (`completeWithStatement` →
+  `applyBankFacts`, the part of `mergeIntoExpense` that writes the bank's facts): date, amount,
+  cuotas and month from the bank, its descriptor in `bank_description`, the statement's card when
+  the email named none; a statement line that links to the expense's cuota (`continuedInstallment`)
+  only adds the descriptor. Never a second expense. The email's reference (its Message-ID) is never
+  shown as a bank code; the reconciled item's code is. Its old
   migrations stay (`backend/mailsync/migrations`, desktop only: `017` created `mail_accounts`, `037`
   dropped it); the reader keeps its settings outside the database.
 
@@ -949,6 +956,17 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
 - **When**: 20 s after startup, every 30 minutes while the app is open, and on «Revisar ahora»
   (`SyncNow`), one read at a time on a `background.Worker`; each emits `mailsync:done`. Three
   rejected logins pause auto-reading that mailbox until new credentials or a restart.
+- **Confirms itself, with safeguards** (`finance.StageEmail`, desktop only, one transaction per
+  email): a new pending item that is a CLP one-payment `gasto` becomes an expense when a learned
+  merchant rule, or the AI's choice among the profile's categories (the schema's `category` enum,
+  plus «(sin categoría)»: Gemini refuses an empty string in an enum),
+  gives it a category; it merges instead into the one expense typed by hand within 3 days with the
+  same amount (`mergeIntoExpense`, taking the alert's card when the expense had none). It stays
+  pending, counted by reason (`Hold*`), when it is an abono, another currency, in cuotas (the
+  alert's cuota is not the bank's), the twin of an email from another sender the same or next day
+  (store receipt + bank alert; the inbox flags it with `DuplicateItem*`), when several typed
+  expenses look like it, without a category, or when the account says «revisar todo»
+  (`ReviewAll`). Undo is the trash: the expense's item becomes reopenable.
 - **Bound methods** (`MailSyncService`): `GetMailState`, `SaveMailAccount`, `TestMailConnection`,
   `SyncNow`, `ResyncMailFrom`, `DisconnectMail`, `ListAIEngines`, and `TestAIEngine`, which reads
   an invented sample alert with one engine and says whether the known answer came back.

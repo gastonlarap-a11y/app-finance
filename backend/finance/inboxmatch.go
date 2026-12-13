@@ -207,7 +207,9 @@ func (s *FinanceService) sightingsNear(ctx context.Context, uid int64, items []I
 // pending one, imported from another format or under another bank label
 // (the same file is already deduplicated by its key): same kind, currency and
 // amount, dated a day apart at most, and named alike or with the same bank
-// reference. The oldest wins.
+// reference. Two emails from different senders need no name in common: the
+// store's receipt and the bank's alert name one purchase differently
+// (emailTwins). The oldest wins.
 func (s itemSightings) find(it ImportItem) *ImportItem {
 	if it.Status != ImportPendiente {
 		return nil
@@ -228,9 +230,16 @@ func (s itemSightings) find(it ImportItem) *ImportItem {
 		if err != nil || math.Abs(when.Sub(day).Hours()/24) > duplicateItemDays {
 			continue
 		}
-		if namesMatch(o.Description, it.Description) || (o.Reference != "" && o.Reference == it.Reference) {
+		if namesMatch(o.Description, it.Description) || (o.Reference != "" && o.Reference == it.Reference) || emailTwins(o, &it) {
 			return o
 		}
 	}
 	return nil
+}
+
+// emailTwins: two purchase emails from different senders (already known to
+// move the same amount a day apart at most), such as a store's receipt and the
+// bank's alert of one purchase.
+func emailTwins(a, b *ImportItem) bool {
+	return a.Source == ImportSourceEmail && b.Source == ImportSourceEmail && a.Issuer != b.Issuer
 }

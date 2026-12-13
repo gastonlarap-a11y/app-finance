@@ -23,6 +23,7 @@ type AccountInput struct {
 	StartDate string      `json:"startDate"` // YYYY-MM-DD
 	AutoSync  bool        `json:"autoSync"`
 	ReadAll   bool        `json:"readAll"`
+	ReviewAll bool        `json:"reviewAll"` // leave every purchase in the inbox
 	Extra     string      `json:"extra"`
 	Engine    ai.EngineID `json:"engine"` // "" = automatic
 	Model     string      `json:"model"`
@@ -37,9 +38,11 @@ type SyncSummary struct {
 	Read       int `json:"read"`       // sent to the AI
 	Purchases  int `json:"purchases"`  // the AI found a purchase in them
 	Unreadable int `json:"unreadable"` // the AI's answer for them did not hold up
-	Added      int `json:"added"`
-	Duplicates int `json:"duplicates"`
-	Reconciled int `json:"reconciled"`
+	Confirmed  int `json:"confirmed"`  // movements that became expenses on their own
+	Merged     int `json:"merged"`     // movements that completed an expense entered by hand
+	Pending    int `json:"pending"`    // movements left in the inbox for the user
+	Duplicates int `json:"duplicates"` // already in the inbox
+	Reconciled int `json:"reconciled"` // a statement already had them
 }
 
 // MailState is the active profile's mailbox settings plus the outcome of its last read.
@@ -53,6 +56,7 @@ type MailState struct {
 	StartDate    string      `json:"startDate"`
 	AutoSync     bool        `json:"autoSync"`
 	ReadAll      bool        `json:"readAll"`
+	ReviewAll    bool        `json:"reviewAll"`
 	Extra        string      `json:"extra"`
 	Engine       ai.EngineID `json:"engine"`
 	Model        string      `json:"model"`
@@ -84,6 +88,7 @@ type EngineTest struct {
 	Amount    string      `json:"amount"`
 	Merchant  string      `json:"merchant"`
 	Date      string      `json:"date"`
+	Category  string      `json:"category"`
 	Correct   bool        `json:"correct"` // the sample's known answer came back
 	ErrorKind ai.Kind     `json:"errorKind,omitempty"`
 }

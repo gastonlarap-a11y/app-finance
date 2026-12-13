@@ -71,8 +71,16 @@ func StageCandidates(ctx context.Context, db bun.IDB, uid int64, batch ImportBat
 // row, or the existing one for a duplicate) — card statements link their lines
 // to those rows.
 func stageItems(ctx context.Context, tx bun.Tx, uid int64, items []ImportItem) ([]int64, StageSummary, error) {
+	ids, _, sum, err := stageItemsFresh(ctx, tx, uid, items)
+	return ids, sum, err
+}
+
+// stageItemsFresh is stageItems that also reports which items were inserted
+// now (false for a duplicate of an earlier row).
+func stageItemsFresh(ctx context.Context, tx bun.Tx, uid int64, items []ImportItem) ([]int64, []bool, StageSummary, error) {
 	var sum StageSummary
 	ids := make([]int64, len(items))
+	fresh := make([]bool, len(items))
 	for i := range items {
 		item := &items[i]
 		existing := new(ImportItem)
@@ -84,23 +92,23 @@ func stageItems(ctx context.Context, tx bun.Tx, uid int64, items []ImportItem) (
 			continue
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
-			return nil, sum, fmt.Errorf("checking import key: %w", err)
+			return nil, nil, sum, fmt.Errorf("checking import key: %w", err)
 		}
 		reconciled, err := reconcile(ctx, tx, uid, item)
 		if err != nil {
-			return nil, sum, err
+			return nil, nil, sum, err
 		}
 		if _, err := tx.NewInsert().Model(item).Returning("*").Exec(ctx); err != nil {
-			return nil, sum, fmt.Errorf("inserting import item: %w", err)
+			return nil, nil, sum, fmt.Errorf("inserting import item: %w", err)
 		}
-		ids[i] = item.ID
+		ids[i], fresh[i] = item.ID, true
 		if reconciled {
 			sum.Reconciled++
 		} else {
 			sum.Added++
 		}
 	}
-	return ids, sum, nil
+	return ids, fresh, sum, nil
 }
 
 // reconcile marks item conciliado when the inbox or a card statement already
@@ -130,7 +138,50 @@ func reconcile(ctx context.Context, tx bun.Tx, uid int64, item *ImportItem) (boo
 			return false, fmt.Errorf("updating matched installments: %w", err)
 		}
 	}
+	if match.Status == ImportConfirmado && match.ExpenseID != nil && sourceFamily(item.Source) != "email" {
+		if err := completeWithStatement(ctx, tx, uid, item, *match.ExpenseID); err != nil {
+			return false, err
+		}
+	}
 	return true, nil
+}
+
+// completeWithStatement gives the expense an email already became the facts of
+// the statement or cartola line that reconciles with that email: the bank wins
+// on date, amount, cuotas and billing month (applyBankFacts, paid cuotas never
+// move), its descriptor goes to bank_description, and an expense without a card
+// takes the statement's card. The user's words stay. An expense in the trash is
+// left alone.
+func completeWithStatement(ctx context.Context, tx bun.Tx, uid int64, item *ImportItem, expenseID int64) error {
+	if item.Kind != ImportKindExpense {
+		return nil
+	}
+	ex := new(Expense)
+	err := tx.NewSelect().Model(ex).Where("id = ? AND user_id = ?", expenseID, uid).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("loading the email's expense: %w", err)
+	}
+	if ex.CardID == nil && item.CardLastDigits != "" {
+		var cards []Card
+		if err := tx.NewSelect().Model(&cards).Where("user_id = ? AND last_digits = ?", uid, item.CardLastDigits).Scan(ctx); err != nil {
+			return fmt.Errorf("finding the statement's card: %w", err)
+		}
+		if len(cards) == 1 {
+			ex.CardID = &cards[0].ID
+		}
+	}
+	var cutoff cardCutoff
+	if ex.CardID != nil {
+		cuts, err := cutoffsFor(ctx, tx, uid, *ex.CardID)
+		if err != nil {
+			return err
+		}
+		cutoff = cuts[*ex.CardID]
+	}
+	return applyBankFacts(ctx, tx, uid, item, ex, cutoff)
 }
 
 // findReconcileMatch looks for the other-family sighting of item that nothing
@@ -634,31 +685,8 @@ func (s *FinanceService) ConfirmImportItem(
 		if err := requirePesos(item, ex.InstallmentAmount); err != nil {
 			return err
 		}
-		if _, err := tx.NewInsert().Model(ex).Returning("*").Exec(ctx); err != nil {
-			return fmt.Errorf("inserting expense: %w", err)
-		}
-		// A card statement places the purchase exactly: cuota n/N started n-1
-		// months before it (and the earlier cuotas are paid), and a one-payment
-		// purchase or fee is billed in the statement's month.
-		first, paid := "", 0
-		if item.FirstPeriod != "" && ex.InstallmentsTotal == item.InstallmentsTotal {
-			first, paid = item.FirstPeriod, item.InstallmentNumber-1
-		}
-		if err := generateInstallmentsFrom(ctx, tx, ex, cutoff, first, paid); err != nil {
-			return fmt.Errorf("generating installments: %w", err)
-		}
-		if bankRounded(item, ex) {
-			if err := settleLastCuota(ctx, tx, uid, ex.ID, item.Amount); err != nil {
-				return err
-			}
-		}
-		if err := recordItemCurrency(ctx, tx, uid, item, ex); err != nil {
-			return fmt.Errorf("recording the original currency: %w", err)
-		}
-		if _, err := tx.NewUpdate().Model((*ImportItem)(nil)).
-			Set("status = ?", ImportConfirmado).Set("expense_id = ?", ex.ID).
-			Where("id = ? AND user_id = ?", id, uid).Exec(ctx); err != nil {
-			return fmt.Errorf("confirming import item: %w", err)
+		if err := confirmIntoNewExpense(ctx, tx, uid, item, ex, cutoff); err != nil {
+			return err
 		}
 		if pattern == "" {
 			return nil
@@ -669,6 +697,39 @@ func (s *FinanceService) ConfirmImportItem(
 		return ExpenseResult{Error: appErr(err)}
 	}
 	return ExpenseResult{Data: ex}
+}
+
+// confirmIntoNewExpense inserts ex (already validated, on the card whose
+// cutoff is given) as the expense of a pending item and confirms the item.
+// Shared by ConfirmImportItem and the mail reader's auto-confirmation.
+func confirmIntoNewExpense(ctx context.Context, tx bun.Tx, uid int64, item *ImportItem, ex *Expense, cutoff cardCutoff) error {
+	if _, err := tx.NewInsert().Model(ex).Returning("*").Exec(ctx); err != nil {
+		return fmt.Errorf("inserting expense: %w", err)
+	}
+	// A card statement places the purchase exactly: cuota n/N started n-1
+	// months before it (and the earlier cuotas are paid), and a one-payment
+	// purchase or fee is billed in the statement's month.
+	first, paid := "", 0
+	if item.FirstPeriod != "" && ex.InstallmentsTotal == item.InstallmentsTotal {
+		first, paid = item.FirstPeriod, item.InstallmentNumber-1
+	}
+	if err := generateInstallmentsFrom(ctx, tx, ex, cutoff, first, paid); err != nil {
+		return fmt.Errorf("generating installments: %w", err)
+	}
+	if bankRounded(item, ex) {
+		if err := settleLastCuota(ctx, tx, uid, ex.ID, item.Amount); err != nil {
+			return err
+		}
+	}
+	if err := recordItemCurrency(ctx, tx, uid, item, ex); err != nil {
+		return fmt.Errorf("recording the original currency: %w", err)
+	}
+	if _, err := tx.NewUpdate().Model((*ImportItem)(nil)).
+		Set("status = ?", ImportConfirmado).Set("expense_id = ?", ex.ID).
+		Where("id = ? AND user_id = ?", item.ID, uid).Exec(ctx); err != nil {
+		return fmt.Errorf("confirming import item: %w", err)
+	}
+	return nil
 }
 
 // LinkImportItem merges a pending item into an expense the user had already

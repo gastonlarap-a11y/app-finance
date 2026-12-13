@@ -30,6 +30,9 @@ type Account struct {
 	// ReadAll sends every new email to the AI; otherwise only those the prefilter
 	// (purchase words, known senders, Extra) lets through.
 	ReadAll bool `json:"readAll"`
+	// ReviewAll leaves every purchase in the import inbox instead of confirming the plain ones
+	// on their own (finance.StageEmail). Off by default: the person asked for automatic.
+	ReviewAll bool `json:"reviewAll"`
 	// Extra are more words or sender addresses/domains for the prefilter, comma-separated.
 	Extra string `json:"extra"`
 

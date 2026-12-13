@@ -68,13 +68,13 @@ func TestReadWithAIValidatesEmailByEmail(t *testing.T) {
 	// A local model wrote numbers where the schema says strings, answered email 1 twice, skipped
 	// email 4 and invented an email 9.
 	ans := `{"emails":[
-	  {"index":1,"is_purchase":true,"issuer":"","movements":[{"date":"2026-07-17","amount":23990,"currency":"CLP","merchant":"FARMACIA","card_last_digits":4321,"installments":"1","kind":"gasto"}]},
+	  {"index":1,"is_purchase":true,"issuer":"","movements":[{"date":"2026-07-17","amount":23990,"currency":"CLP","merchant":"FARMACIA","card_last_digits":4321,"installments":"1","kind":"gasto","category":"salud"}]},
 	  {"index":"1","is_purchase":true,"issuer":"x","movements":[{"date":"2026-07-17","amount":"1","currency":"CLP","merchant":"OTRA","card_last_digits":"","installments":1,"kind":"gasto"}]},
 	  {"index":2,"is_purchase":false,"issuer":"tienda","movements":[]},
 	  {"index":3,"is_purchase":true,"issuer":"banco","movements":[{"date":"2026-07-17","amount":"16.182","currency":"CLP","merchant":"X","card_last_digits":"","installments":1,"kind":"gasto"}]},
 	  {"index":9,"is_purchase":true,"issuer":"banco","movements":[]}
 	]}`
-	got, engine, err := readWithAI(t.Context(), answerAI(ans), ai.Choice{Engine: ai.Auto}, "", msgs, refs)
+	got, engine, err := readWithAI(t.Context(), answerAI(ans), ai.Choice{Engine: ai.Auto}, "", msgs, refs, []string{"Salud"})
 	if err != nil || engine != ai.Local {
 		t.Fatalf("readWithAI = %v, %v", engine, err)
 	}
@@ -82,6 +82,9 @@ func TestReadWithAIValidatesEmailByEmail(t *testing.T) {
 	if !first.purchase || first.err != nil || len(first.batch.Items) != 1 || first.batch.Issuer != "banco.test" ||
 		first.batch.Source != finance.ImportSourceEmail {
 		t.Fatalf("email 1 = %+v", first)
+	}
+	if first.categories[0] != "Salud" {
+		t.Fatalf("category = %q, want the profile's spelling of the AI's choice", first.categories[0])
 	}
 	if c := first.batch.Items[0]; c.Amount != "23990" || c.CardLastDigits != "4321" || c.Reference != "<1>" || c.Description != "FARMACIA" {
 		t.Fatalf("email 1 movement = %+v (the first answer wins, numbers accepted)", c)
@@ -96,8 +99,19 @@ func TestReadWithAIValidatesEmailByEmail(t *testing.T) {
 		t.Fatalf("email 4 = %+v, want unreadable (no answer for it)", got[3])
 	}
 
-	if _, _, err := readWithAI(t.Context(), answerAI(`{"emails":"no"}`), ai.Choice{}, "", msgs[:1], refs[:1]); ai.KindOf(err) != ai.KindNoOutput {
+	if _, _, err := readWithAI(t.Context(), answerAI(`{"emails":"no"}`), ai.Choice{}, "", msgs[:1], refs[:1], nil); ai.KindOf(err) != ai.KindNoOutput {
 		t.Fatalf("an answer of another shape = %v, want no_output", err)
+	}
+}
+
+func TestAllowedKeepsOnlyTheProfilesCategories(t *testing.T) {
+	cats := []string{"Salud", "Supermercado"}
+	for _, tc := range []struct{ said, want string }{
+		{"salud", "Salud"}, {"\tSUPERMERCADO\n", "Supermercado"}, {"Viajes", ""}, {"", ""}, {noCategory, ""},
+	} {
+		if got := allowed(cats, tc.said); got != tc.want {
+			t.Errorf("allowed(%q) = %q, want %q", tc.said, got, tc.want)
+		}
 	}
 }
 
@@ -150,7 +164,7 @@ func TestAIErrorTextExplainsWhatToDo(t *testing.T) {
 func TestTestAIEngineChecksTheSampleAnswer(t *testing.T) {
 	h := newHarness(t)
 	h.ai.answer = func(req ai.Request) string {
-		return `{"emails":[{"index":1,"is_purchase":true,"issuer":"banco","movements":[{"date":"2026-12-10","amount":"23990","currency":"CLP","merchant":"FARMACIA DEL BARRIO","card_last_digits":"4321","installments":1,"kind":"gasto"}]}]}`
+		return `{"emails":[{"index":1,"is_purchase":true,"issuer":"banco","movements":[{"date":"2026-12-10","amount":"23990","currency":"CLP","merchant":"FARMACIA DEL BARRIO","card_last_digits":"4321","installments":1,"kind":"gasto","category":"Salud"}]}]}`
 	}
 	r := h.svc.TestAIEngine(t.Context(), ai.Codex, "gpt-x")
 	if r.Error != nil || !r.Data.Correct || r.Data.Amount != "23990" {

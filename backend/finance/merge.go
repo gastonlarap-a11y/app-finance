@@ -86,10 +86,25 @@ func sameAmount(ex *Expense, total, cuota string) bool {
 }
 
 // mergeIntoExpense completes the user's expense with a pending item's bank
-// facts and confirms the item into it. A paid cuota records money already
-// paid and is never rewritten: when the bank's plan would move or drop one,
-// the plan stays as the user has it and only the date and words are taken.
+// facts (applyBankFacts) and confirms the item into it.
 func mergeIntoExpense(ctx context.Context, tx bun.Tx, uid int64, item *ImportItem, ex *Expense, cutoff cardCutoff) error {
+	if err := applyBankFacts(ctx, tx, uid, item, ex, cutoff); err != nil {
+		return err
+	}
+	if _, err := tx.NewUpdate().Model((*ImportItem)(nil)).
+		Set("status = ?", ImportConfirmado).Set("expense_id = ?", ex.ID).
+		Where("id = ? AND user_id = ?", item.ID, uid).Exec(ctx); err != nil {
+		return fmt.Errorf("confirming merged item: %w", err)
+	}
+	return nil
+}
+
+// applyBankFacts gives an expense a bank item's facts: its date, descriptor,
+// amount/cuotas and billing month (on ex's card, whose cutoff is given). A
+// paid cuota records money already paid and is never rewritten: when the
+// bank's plan would move or drop one, the plan stays as the user has it and
+// only the date and words are taken.
+func applyBankFacts(ctx context.Context, tx bun.Tx, uid int64, item *ImportItem, ex *Expense, cutoff cardCutoff) error {
 	date, err := time.Parse(dateLayout, item.Date)
 	if err != nil {
 		return fmt.Errorf("item date: %w", err)
@@ -122,7 +137,7 @@ func mergeIntoExpense(ctx context.Context, tx bun.Tx, uid int64, item *ImportIte
 	}
 
 	if _, err := tx.NewUpdate().Model(&merged).
-		Column("date", "bank_description", "kind", "installment_amount", "installments_total").
+		Column("date", "bank_description", "card_id", "kind", "installment_amount", "installments_total").
 		WherePK().Where("user_id = ?", uid).Exec(ctx); err != nil {
 		return fmt.Errorf("merging expense: %w", err)
 	}
@@ -142,11 +157,6 @@ func mergeIntoExpense(ctx context.Context, tx bun.Tx, uid int64, item *ImportIte
 			Exec(ctx); err != nil {
 			return fmt.Errorf("marking billed cuotas: %w", err)
 		}
-	}
-	if _, err := tx.NewUpdate().Model((*ImportItem)(nil)).
-		Set("status = ?", ImportConfirmado).Set("expense_id = ?", ex.ID).
-		Where("id = ? AND user_id = ?", item.ID, uid).Exec(ctx); err != nil {
-		return fmt.Errorf("confirming merged item: %w", err)
 	}
 	return nil
 }
