@@ -207,9 +207,10 @@ func (s *FinanceService) sightingsNear(ctx context.Context, uid int64, items []I
 // pending one, imported from another format or under another bank label
 // (the same file is already deduplicated by its key): same kind, currency and
 // amount, dated a day apart at most, and named alike or with the same bank
-// reference. Two emails from different senders need no name in common: the
-// store's receipt and the bank's alert name one purchase differently
-// (emailTwins). The oldest wins.
+// reference. Two emails from different senders need no name in common, nor
+// the very same amount: the store's receipt and the bank's or Mercado Pago's
+// alert name one purchase differently and may round it apart (emailTwins,
+// nearAmount). The oldest wins.
 func (s itemSightings) find(it ImportItem) *ImportItem {
 	if it.Status != ImportPendiente {
 		return nil
@@ -220,7 +221,11 @@ func (s itemSightings) find(it ImportItem) *ImportItem {
 	}
 	for i := range s {
 		o := &s[i]
-		if o.ID >= it.ID || o.Kind != it.Kind || o.Currency != it.Currency || o.Amount.Cmp(it.Amount) != 0 {
+		if o.ID >= it.ID || o.Kind != it.Kind || o.Currency != it.Currency {
+			continue
+		}
+		same, twins := o.Amount.Cmp(it.Amount) == 0, emailTwins(o, &it)
+		if !same && (!twins || !nearAmount(o.Amount, it.Amount)) {
 			continue
 		}
 		if o.Source == it.Source && o.Issuer == it.Issuer {
@@ -230,7 +235,7 @@ func (s itemSightings) find(it ImportItem) *ImportItem {
 		if err != nil || math.Abs(when.Sub(day).Hours()/24) > duplicateItemDays {
 			continue
 		}
-		if namesMatch(o.Description, it.Description) || (o.Reference != "" && o.Reference == it.Reference) || emailTwins(o, &it) {
+		if twins || namesMatch(o.Description, it.Description) || (o.Reference != "" && o.Reference == it.Reference) {
 			return o
 		}
 	}
@@ -238,8 +243,22 @@ func (s itemSightings) find(it ImportItem) *ImportItem {
 }
 
 // emailTwins: two purchase emails from different senders (already known to
-// move the same amount a day apart at most), such as a store's receipt and the
-// bank's alert of one purchase.
+// move the same or a near amount a day apart at most), such as a store's
+// receipt and the bank's alert of one purchase.
 func emailTwins(a, b *ImportItem) bool {
 	return a.Source == ImportSourceEmail && b.Source == ImportSourceEmail && a.Issuer != b.Issuer
 }
+
+// nearAmount: two amounts at most 0.5 % apart — what separates a store's total
+// from the payment that settled it (Mercado Pago's cuotas round the total by a
+// few pesos). Only two emails from different senders are compared this way.
+func nearAmount(a, b types.Decimal) bool {
+	larger := a.Abs()
+	if b.Abs().GT(larger) {
+		larger = b.Abs()
+	}
+	return larger.GTE(a.Sub(b).Abs().MulInt(nearAmountPer))
+}
+
+// nearAmountPer is 1 / 0.5 %: the difference times this may not exceed the larger amount.
+const nearAmountPer = 200

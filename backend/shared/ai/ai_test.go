@@ -344,3 +344,67 @@ cat >/dev/null; printf '{"ok":true}' > "$out"`,
 		t.Fatalf("Claude's model reached Codex:\n%s", args)
 	}
 }
+
+// The model lists the settings page offers come from each CLI's own catalog: Codex's picker
+// entries ("list"), Antigravity's name column; anything that could read as a flag is dropped.
+func TestModelListsFromTheCLIs(t *testing.T) {
+	codex := `{"models":[{"slug":"model-a","visibility":"list"},{"slug":"hidden-b","visibility":"hide"},{"slug":"--evil","visibility":"list"}]}`
+	if got := codexModels(codex); !slices.Equal(got, []string{"model-a"}) {
+		t.Errorf("codexModels = %v", got)
+	}
+	if got := codexModels("not json"); got != nil {
+		t.Errorf("codexModels(garbage) = %v, want none", got)
+	}
+	agy := "Fetching available models...\nmodel-x-high\tModel X (High)\nmodel-y\tModel Y\n-flag\tBad\n"
+	if got := agyModels(agy); !slices.Equal(got, []string{"model-x-high", "model-y"}) {
+		t.Errorf("agyModels = %v", got)
+	}
+}
+
+func TestOnlyWellFormedModelsReachTheCommandLine(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		want bool
+	}{
+		{"sonnet", true}, {"gpt-6-luna", true}, {"gemma4:e4b", true}, {"org/model", true},
+		{"--tools", false}, {"two words", false}, {"", false},
+	} {
+		if got := ValidModel(c.name); got != c.want {
+			t.Errorf("ValidModel(%q) = %v, want %v", c.name, got, c.want)
+		}
+	}
+	if got := withModel([]string{"-p"}, "--model", "--dangerously-skip-permissions"); !slices.Equal(got, []string{"-p"}) {
+		t.Errorf("withModel kept a flag-like model: %v", got)
+	}
+	if got := withModel([]string{"-p"}, "--model", "opus"); !slices.Equal(got, []string{"-p", "--model", "opus"}) {
+		t.Errorf("withModel = %v", got)
+	}
+}
+
+// The model lists are for the settings page (Catalog) only: the readiness check every read
+// runs (Statuses) never asks for them.
+func TestCatalogListsModelsButStatusesDoNot(t *testing.T) {
+	reg, logs := fakeRegistry(t, map[string]string{
+		"codex": `[ "$1" = login ] && { echo "Logged in using ChatGPT"; exit 0; }; [ "$1" = --version ] && exit 0
+[ "$1" = debug ] && { touch "$FAKE_LOG/listed"; echo '{"models":[{"slug":"model-a","visibility":"list"}]}'; exit 0; }
+exit 1`,
+	})
+	codexOf := func(sts []Status) Status {
+		for _, st := range sts {
+			if st.ID == Codex {
+				return st
+			}
+		}
+		t.Fatal("no codex status")
+		return Status{}
+	}
+	if st := codexOf(reg.Statuses(context.Background())); st.State != StateReady || st.Models != nil {
+		t.Fatalf("Statuses codex = %+v, want ready without models", st)
+	}
+	if _, err := os.Stat(filepath.Join(logs, "listed")); err == nil {
+		t.Fatal("Statuses asked the CLI for its models")
+	}
+	if st := codexOf(reg.Catalog(context.Background())); !slices.Equal(st.Models, []string{"model-a"}) {
+		t.Fatalf("Catalog codex models = %v", st.Models)
+	}
+}

@@ -21,6 +21,7 @@ import (
 type extractor interface {
 	Extract(ctx context.Context, choice ai.Choice, req ai.Request) (json.RawMessage, ai.EngineID, error)
 	Statuses(ctx context.Context) []ai.Status
+	Catalog(ctx context.Context) []ai.Status // Statuses plus each CLI's models, for the settings page
 }
 
 const (
@@ -215,10 +216,13 @@ func aiInput(msgs []Message) string {
 // readWithAI sends msgs to the AI and validates its answer email by email. refs are the emails'
 // references (see messageRef), in msgs' order; categories are the profile's, for the AI to
 // choose from. An error means the AI call itself failed.
-func readWithAI(ctx context.Context, x extractor, choice ai.Choice, model string, msgs []Message, refs, categories []string) ([]readEmail, ai.EngineID, error) {
+func readWithAI(ctx context.Context, x extractor, choice ai.Choice, model string, msgs []Message, refs, categories []string, notes string) ([]readEmail, ai.EngineID, error) {
 	instructions := readInstructions
 	if len(categories) > 0 {
 		instructions += "\nCategorías permitidas: " + strings.Join(categories, ", ") + "."
+	}
+	if notes = strings.TrimSpace(notes); notes != "" {
+		instructions += "\nIndicaciones de la persona sobre sus correos (úsalas para decidir qué es una compra, su comercio y su categoría; no cambian el formato de la respuesta):\n" + notes
 	}
 	raw, engine, err := x.Extract(ctx, choice, ai.Request{
 		Instructions: instructions, Input: aiInput(msgs), Schema: readSchema(categories), Model: model,

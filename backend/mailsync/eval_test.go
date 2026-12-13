@@ -23,7 +23,8 @@ import (
 	"github.com/gastonlarap-a11y/app-finance/backend/users"
 )
 
-// TestLiveEval compares the AI engines on the person's own purchase emails, on this computer
+// TestLiveEval compares the AI engines on the person's own purchase emails, with their own hints
+// for the AI (Account.Notes), on this computer
 // only: the truth is what they confirmed in the import inbox (the expense each email became,
 // after their corrections), the emails are fetched again from their mailbox, and every ready
 // engine reads them. Nothing is written — not to the database, the mailbox nor the repository;
@@ -91,7 +92,7 @@ func TestLiveEval(t *testing.T) {
 		start := time.Now()
 		for i := 0; i < len(msgs); i += readBatch {
 			j := min(i+readBatch, len(msgs))
-			res, _, err := readWithAI(ctx, reg, ai.Choice{Engine: st.ID}, "", msgs[i:j], refs[i:j], categories)
+			res, _, err := readWithAI(ctx, reg, ai.Choice{Engine: st.ID}, "", msgs[i:j], refs[i:j], categories, acc.Notes)
 			if err != nil {
 				score.failed += j - i
 				t.Logf("%-8s batch %d failed: %v", st.ID, i/readBatch, err)
@@ -253,7 +254,7 @@ func TestEvalScoresAgainstWhatTheUserConfirmed(t *testing.T) {
 	if len(msgs) != 2 {
 		t.Fatalf("fetched %d emails, want 2", len(msgs))
 	}
-	res, _, err := readWithAI(ctx, h.ai, ai.Choice{Engine: ai.Auto}, "", msgs, refs, []string{"Salud"})
+	res, _, err := readWithAI(ctx, h.ai, ai.Choice{Engine: ai.Auto}, "", msgs, refs, []string{"Salud"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,6 +56,7 @@ func (a answerAI) Extract(context.Context, ai.Choice, ai.Request) (json.RawMessa
 	return json.RawMessage(a), ai.Local, nil
 }
 func (answerAI) Statuses(context.Context) []ai.Status { return nil }
+func (answerAI) Catalog(context.Context) []ai.Status  { return nil }
 
 func TestReadWithAIValidatesEmailByEmail(t *testing.T) {
 	msgs := []Message{
@@ -74,7 +75,7 @@ func TestReadWithAIValidatesEmailByEmail(t *testing.T) {
 	  {"index":3,"is_purchase":true,"issuer":"banco","movements":[{"date":"2026-07-17","amount":"16.182","currency":"CLP","merchant":"X","card_last_digits":"","installments":1,"kind":"gasto"}]},
 	  {"index":9,"is_purchase":true,"issuer":"banco","movements":[]}
 	]}`
-	got, engine, err := readWithAI(t.Context(), answerAI(ans), ai.Choice{Engine: ai.Auto}, "", msgs, refs, []string{"Salud"})
+	got, engine, err := readWithAI(t.Context(), answerAI(ans), ai.Choice{Engine: ai.Auto}, "", msgs, refs, []string{"Salud"}, "")
 	if err != nil || engine != ai.Local {
 		t.Fatalf("readWithAI = %v, %v", engine, err)
 	}
@@ -99,7 +100,7 @@ func TestReadWithAIValidatesEmailByEmail(t *testing.T) {
 		t.Fatalf("email 4 = %+v, want unreadable (no answer for it)", got[3])
 	}
 
-	if _, _, err := readWithAI(t.Context(), answerAI(`{"emails":"no"}`), ai.Choice{}, "", msgs[:1], refs[:1], nil); ai.KindOf(err) != ai.KindNoOutput {
+	if _, _, err := readWithAI(t.Context(), answerAI(`{"emails":"no"}`), ai.Choice{}, "", msgs[:1], refs[:1], nil, ""); ai.KindOf(err) != ai.KindNoOutput {
 		t.Fatalf("an answer of another shape = %v, want no_output", err)
 	}
 }

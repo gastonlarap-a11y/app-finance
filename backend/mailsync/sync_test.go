@@ -19,6 +19,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
 
 	"github.com/gastonlarap-a11y/app-finance/backend/finance"
+	"github.com/gastonlarap-a11y/app-finance/backend/shared"
 	"github.com/gastonlarap-a11y/app-finance/backend/shared/ai"
 	"github.com/gastonlarap-a11y/app-finance/backend/shared/db/dbtest"
 	"github.com/gastonlarap-a11y/app-finance/backend/users"
@@ -61,6 +62,8 @@ func (f *fakeAI) Extract(_ context.Context, choice ai.Choice, req ai.Request) (j
 }
 
 func (f *fakeAI) Statuses(context.Context) []ai.Status { return f.statuses }
+
+func (f *fakeAI) Catalog(ctx context.Context) []ai.Status { return f.Statuses(ctx) }
 
 func (f *fakeAI) callCount() int {
 	f.mu.Lock()
@@ -670,5 +673,43 @@ func TestSenderDomainKeepsOnlyTheDomain(t *testing.T) {
 		if got := senderDomain(c.from); got != c.want {
 			t.Errorf("senderDomain(%q) = %q, want %q", c.from, got, c.want)
 		}
+	}
+}
+
+// The person's hints for the AI and the model they chose ride along with every read; a model name
+// that could read as a flag, or hints past the limit, are refused when saved.
+func TestNotesAndModelReachTheAI(t *testing.T) {
+	h := newHarness(t)
+	in := input("2026-07-01")
+	in.Engine, in.Model = ai.Claude, "opus"
+	in.Notes = "  Las transferencias a personas no son compras.  "
+	if r := h.svc.SaveMailAccount(t.Context(), in); r.Error != nil {
+		t.Fatalf("SaveMailAccount: %v", r.Error)
+	}
+	if st := h.svc.GetMailState(t.Context()).Data; st.Notes != "Las transferencias a personas no son compras." || st.Model != "opus" {
+		t.Fatalf("state = %+v", st)
+	}
+	h.deliver(t, "alertas@banco.test", "Compra con tarjeta", "Monto: $16.182\nComercio: CRUZ VERDE", day("2026-07-17"))
+	h.sync(t)
+	if len(h.ai.calls) != 1 {
+		t.Fatalf("AI calls = %d", len(h.ai.calls))
+	}
+	req, choice := h.ai.calls[0], h.ai.choices[0]
+	if !strings.Contains(req.Instructions, "Indicaciones de la persona") || !strings.Contains(req.Instructions, "Las transferencias a personas no son compras.") {
+		t.Errorf("instructions lack the person's notes:\n%s", req.Instructions)
+	}
+	if req.Model != "opus" || choice.Engine != ai.Claude {
+		t.Errorf("model = %q, engine = %q", req.Model, choice.Engine)
+	}
+
+	bad := input("2026-07-01")
+	bad.Model = "--dangerously-skip-permissions"
+	if r := h.svc.SaveMailAccount(t.Context(), bad); r.Error == nil || r.Error.Code != shared.ErrValidation {
+		t.Errorf("flag-like model saved: %+v", r)
+	}
+	long := input("2026-07-01")
+	long.Notes = strings.Repeat("a", maxNotes+1)
+	if r := h.svc.SaveMailAccount(t.Context(), long); r.Error == nil || r.Error.Code != shared.ErrValidation {
+		t.Errorf("notes past the limit saved: %+v", r)
 	}
 }

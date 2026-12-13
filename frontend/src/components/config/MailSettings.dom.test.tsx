@@ -8,7 +8,7 @@ const blankSummary = { messages: 0, skipped: 0, read: 0, purchases: 0, unreadabl
 
 const notConfigured: MailState = {
   configured: false, hasPassword: false, host: '', port: 0, username: '', folder: '', startDate: '', autoSync: false,
-  readAll: false, reviewAll: false, extra: '', engine: 'auto', model: '', localOnly: false, fallback: true, syncing: false,
+  readAll: false, reviewAll: false, extra: '', engine: 'auto', model: '', notes: '', localOnly: false, fallback: true, syncing: false,
   lastSyncedAt: null, lastError: '', lastEngine: '', last: blankSummary,
 }
 
@@ -97,6 +97,22 @@ describe('MailSettings', () => {
 
     await page.getByText('Cómo dejarla lista').first().click()
     await expect.element(page.getByText('curl -fsSL https://chatgpt.com/codex/install.sh | sh')).toBeVisible()
+  })
+
+  it('picks a model for the chosen AI and keeps the person\'s hints', async () => {
+    st.mail = { ...notConfigured, configured: true, hasPassword: true, host: 'imap.gmail.com', username: 'persona@example.com', startDate: '2026-12-01' }
+    st.engines = [{ ...engine('claude', 'Claude', 'ready'), models: ['sonnet', 'opus', 'fable'] }, engine('ollama', 'IA local (Ollama)', 'no_model')]
+    await render(<MailSettings />)
+    await expect.element(page.getByRole('combobox', { name: /^Usar/ })).toBeVisible()
+    await expect.element(page.getByRole('combobox', { name: /^Modelo/ })).not.toBeInTheDocument() // Automático: each engine's default
+
+    await page.getByRole('combobox', { name: /^Usar/ }).selectOptions('claude')
+    await page.getByRole('combobox', { name: /^Modelo/ }).selectOptions('opus')
+    await userEvent.fill(page.getByLabelText('Indicaciones para la IA (opcional)'), 'Las transferencias a personas no son compras.')
+    await page.getByRole('button', { name: 'Guardar cambios' }).click()
+
+    await expect.poll(() => st.saved).toHaveLength(1)
+    expect(st.saved[0]).toMatchObject({ engine: 'claude', model: 'opus', notes: 'Las transferencias a personas no son compras.' })
   })
 
   it('reads a connected mailbox on demand', async () => {

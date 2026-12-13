@@ -551,6 +551,15 @@ const duplicateWindowDays = mergeWindowDays
 // movement may be dated (a posting date against an operation date).
 const duplicateItemDays = 1
 
+// nearAmount mirrors Go: two amounts at most 0.5 % apart, what separates a
+// store's total from the payment that settled it. Only two emails from
+// different senders are compared this way.
+const nearAmountPer = 200
+function nearAmount(a: Money, b: Money): boolean {
+  const larger = b.abs().gt(a.abs()) ? b.abs() : a.abs()
+  return larger.gte(a.sub(b).abs().mulInt(nearAmountPer))
+}
+
 // dayNumber / shiftDay do calendar arithmetic on YYYY-MM-DD strings (UTC days).
 function dayNumber(ymd: string): number {
   return Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10))) / 86_400_000
@@ -1514,7 +1523,8 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
   // looks like the same bank movement as a pending one, imported from another
   // format or under another bank label — same kind, currency and amount, a day
   // apart at most, named alike or with the same bank reference (or two emails
-  // from different senders: emailTwins); the oldest wins.
+  // from different senders, whose amounts may differ by nearAmount:
+  // emailTwins); the oldest wins.
   function sightingFinder(items: ImportItem[]): (item: ImportItem) => ImportItem | null {
     const pending = items.filter((it) => it.status === ImportPendiente).map((it) => it.date)
     if (pending.length === 0) return () => null
@@ -1533,12 +1543,16 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       const amount = Money.fromString(item.amount)
       const day = dayNumber(item.date)
       for (const o of seen) {
-        if (o.id >= item.id || o.kind !== item.kind || o.currency !== item.currency || Money.fromString(o.amount).cmp(amount) !== 0) continue
+        if (o.id >= item.id || o.kind !== item.kind || o.currency !== item.currency) continue
+        // Two emails from different senders (a store's receipt, the bank's or Mercado Pago's alert)
+        // name one purchase differently and may round it a few pesos apart.
+        const twins = o.source === ImportSourceEmail && item.source === ImportSourceEmail && o.issuer !== item.issuer
+        const other = Money.fromString(o.amount)
+        if (other.cmp(amount) !== 0 && !(twins && nearAmount(other, amount))) continue
         if (o.source === item.source && o.issuer === item.issuer) continue
         if (Math.abs(dayNumber(o.date) - day) > duplicateItemDays) continue
-        if (namesMatch(o.description, item.description) || (o.reference !== '' && o.reference === item.reference)) return o
-        // Two emails from different senders (a store's receipt, the bank's alert) name one purchase differently.
-        if (o.source === ImportSourceEmail && item.source === ImportSourceEmail && o.issuer !== item.issuer) return o
+        if (twins) return o
+        if (other.cmp(amount) === 0 && (namesMatch(o.description, item.description) || (o.reference !== '' && o.reference === item.reference))) return o
       }
       return null
     }
