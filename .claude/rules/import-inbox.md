@@ -6,6 +6,7 @@ paths:
   - "frontend/src/lib/statements/**"
   - "frontend/src/components/{ImportInboxView,StatementImport,CardStatements,CsvImport}.tsx"
   - "frontend/scripts/**"
+  - "backend/mailsync/**"
 ---
 
 # Import inbox (invariant)
@@ -16,7 +17,17 @@ Detail: `ARCHITECTURE.md` §18.
   `finance.StageCandidates`/`stageItems` into `import_items` and become expenses (or, for bank
   credits, extra incomes) only when the user confirms them (`ConfirmImportItem`/`LinkImportItem`/
   `ConfirmImportItemAsIncome`), or mark a fixed expense's month paid (`LinkImportItemToFixed`).
-  Never create expenses straight from a parser.
+  Never create expenses straight from a parser. The one exception, asked for by the user: purchase
+  emails go through `finance.StageEmail`, which confirms a plain CLP one-payment purchase with a
+  known category (merchant rule first, else the AI's pick among the profile's categories) or merges
+  it into the single expense typed by hand that matches; abonos, other currencies, cuotas, a twin
+  email from another sender, several look-alike expenses, no category or «revisar todo» stay
+  pending (`Hold*`). Undo = trash the expense (its item reopens).
+- A statement or cartola line that reconciles with an email already confirmed completes that
+  expense (`completeWithStatement` → `applyBankFacts`, TS mirror): bank date, amount, cuotas,
+  month, descriptor, and the card when the email had none; a line linked to the email expense's
+  cuota only adds the descriptor. An email item's reference is its Message-ID: never listed as a
+  bank code (`expenseReferencesSQL`), which instead lists the reconciled statement item's code.
 - An item's `kind` (gasto | abono) is fixed when staged — `lineCandidate` turns negative charge
   lines into abono — and every confirm path checks it (`requireKind`; an abono may also become the
   refund of an expense: `ConfirmImportItemAsRefund`); items in another currency need a whole-peso
@@ -35,6 +46,11 @@ Detail: `ARCHITECTURE.md` §18.
   `LinkImportItemToTransfer` (no expense, no income); a repeat from another format is only
   flagged (`DuplicateItem*`, `inboxmatch.go`) — never delete or merge inbox items automatically.
 - Statement parsers live in the frontend (`frontend/src/lib/statements/`, shared by desktop and
-  web); the user uploads every statement by hand (the IMAP mail sync was removed; its migrations
-  stay under `backend/mailsync/migrations`, desktop only). Parser fixtures must be anonymized
+  web); the user uploads every statement by hand. Parser fixtures must be anonymized
   (public repo) — `frontend/scripts/pdf-runs.mjs` dumps a PDF's positioned text runs.
+- Purchase emails (desktop only, `backend/mailsync`, ARCHITECTURE §24): the AI's answer is a claim
+  — every field is validated in Go and an email that does not hold up is unreadable, never
+  repaired; one email = one batch through `StageCandidates`; an email whose reference is already
+  staged for the profile is never sent to the AI again (`StagedEmailRefs`); the watermark moves
+  only past staged chunks, so an AI that cannot run (limit, sign-in, timeout) retries next time.
+  Its settings screen links only official pages and installers (`lib/mailsetup.ts`).

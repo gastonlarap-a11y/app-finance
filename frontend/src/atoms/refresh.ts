@@ -14,7 +14,7 @@ export type Topic =
   | 'ledger' // expenses, cuotas, incomes, fixed expenses, cards, categories, merchants, savings, trash
   | 'imports' // import inbox, card statements, import rules
   | 'profiles' // the profile list (switching profile invalidates everything)
-  | 'settings' // DB folder, Google Drive, backups
+  | 'settings' // DB folder, Google Drive, backups, the mailbox and its AI (desktop)
 
 export const ALL_TOPICS: readonly Topic[] = ['ledger', 'imports', 'profiles', 'settings']
 

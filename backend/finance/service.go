@@ -1420,6 +1420,10 @@ func (s *FinanceService) monthlySummary(ctx context.Context, uid int64, period s
 	if err != nil {
 		return nil, err
 	}
+	emailOf, err := s.fromEmail(ctx, uid, expenseIDs)
+	if err != nil {
+		return nil, err
+	}
 	progressOf, err := s.cuotaProgressAt(ctx, uid, period, insts)
 	if err != nil {
 		return nil, err
@@ -1443,6 +1447,7 @@ func (s *FinanceService) monthlySummary(ctx context.Context, uid int64, period s
 		if mv.References = refsOf[mv.ExpenseID]; mv.References == nil || mv.Source != SourceCuota {
 			mv.References = []string{}
 		}
+		mv.FromEmail = mv.Source == SourceCuota && emailOf[mv.ExpenseID]
 		if mv.CardID != nil {
 			if c, ok := cardByID[*mv.CardID]; ok {
 				mv.CardName = c.Name

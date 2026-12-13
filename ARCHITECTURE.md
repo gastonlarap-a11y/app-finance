@@ -434,8 +434,8 @@ emitted events (`application.Get().Event.Emit`, received with `Events.On` from `
 Register every app event with `application.RegisterEvent[T]` (as `updates.EventStateChanged` does):
 the binding generator then exports its name in `frontend/bindings/events`, so the frontend imports
 the constant instead of repeating the string, and Wails checks the emitted payload's type.
-No service needs it today: the mail sync that used it was removed, and the finance methods are fast
-DB calls. A task that panics is recovered into a logged error (`runTask`), so a task reading
+The mail reader (`backend/mailsync`, §24) runs its reads on one; the finance methods are fast DB
+calls and need none. A task that panics is recovered into a logged error (`runTask`), so a task reading
 untrusted input cannot kill the app.
 
 Startup (`main.go`): `application.New` runs before the database is opened, with `SingleInstance`
@@ -646,7 +646,7 @@ expense until the user confirms it:
   invalid, dedupes by a per-user `external_key` built from the candidate's stable fields + its
   ordinal among identical ones (re-importing adds nothing), and **reconciles** across source
   families: a statement line matching an unmatched item of the other family (the `email` items
-  staged before the mail sync was removed: same amount/currency, compatible last digits, ±1 day) is
+  the mail reader stages (§24): same amount/currency, compatible last digits, ±1 day) is
   stored `conciliado` so a purchase is never reviewed twice. `ListImportItems` suggests the card (by `cards.last_digits`), the learned
   `merchant_rules` (longest word-prefix of the normalized descriptor, `descriptor.go`), a live
   expense that looks like the same purchase (±10 days, cuota or total), and a fixed expense whose
@@ -715,10 +715,17 @@ expense until the user confirms it:
 - **Real cutoffs** (`cutoff.go`, `engine/finance/cutoff.ts`): banks move the cutoff with weekends and holidays.
   - A card expense entered by hand is placed by the windows its card's statements printed: first each statement's billed period, then the next period it announced. The card's billing day covers only the dates no statement reached. It may be 1–31 (a day outside is refused, never swapped): in a month without that day the cutoff falls on its last day (`periodOf`).
   - Statements link to the one live card holding their last digits. Saving a card's digits relinks them (`relinkStatements`), so the national and international statements land on the same card.
-- **No mail sync**: the IMAP reader of bank alert emails was removed; the user uploads each statement.
-  Its migrations stay (`backend/mailsync/migrations`, desktop only: `017` created `mail_accounts`,
-  `037` drops it). The finance domain still knows the `email` source, so items staged by it before
-  the removal keep showing and reconciling.
+- **Purchase emails** (desktop): the mail reader (§24) stages what the AI read from each purchase
+  email with source `email`, one batch per email, through `StageEmail` (§24: it confirms the plain
+  ones itself). When the statement or cartola line of an email already confirmed arrives, it
+  reconciles with the email item and **completes** its expense (`completeWithStatement` →
+  `applyBankFacts`, the part of `mergeIntoExpense` that writes the bank's facts): date, amount,
+  cuotas and month from the bank, its descriptor in `bank_description`, the statement's card when
+  the email named none; a statement line that links to the expense's cuota (`continuedInstallment`)
+  only adds the descriptor. Never a second expense. The email's reference (its Message-ID) is never
+  shown as a bank code; the reconciled item's code is. Its old
+  migrations stay (`backend/mailsync/migrations`, desktop only: `017` created `mail_accounts`, `037`
+  dropped it); the reader keeps its settings outside the database.
 
 ## 19. In-app updates (desktop)
 
@@ -877,3 +884,110 @@ silently.
   (CSS `--wails-draggable`; `theme-init.js` sets `data-os` in the desktop build and index.css's
   `mac:` variant leaves room for the lights). No translucent backdrop: with
   `BackgroundTypeTranslucent`, Wails beta.25 on macOS left the web content invisible.
+
+## 23. Local AI engines (desktop)
+
+`backend/shared/ai` reaches the AI the person already has on this computer — never a paid API and
+never a key: the Claude Code (`claude`), Codex (`codex`) and Antigravity/Gemini (`agy`) CLIs with
+their own sign-ins, or a local Ollama server (`127.0.0.1:11434`, the only engine whose text never
+leaves the machine). One operation: a tool-less extraction of untrusted text into JSON held to a
+schema (`Request` → `json.RawMessage`); the caller validates every field, the answer is a claim.
+The pattern follows CodeFlow's `backend/ai` (code-flow-go), reduced to that one call.
+
+- **Engines** (measured 2026-12-12): `claude -p --output-format json --json-schema … --tools ""
+  --strict-mcp-config --setting-sources "" --no-session-persistence` → `structured_output`; never
+  `--bare`, which ignores the claude.ai sign-in and demands an API key. `codex exec --sandbox
+  read-only --ephemeral --output-schema <file> --output-last-message <file>`. `agy -p --output-format
+  json --json-schema …` → `structured_output`; agy never reads stdin, so its input is a file in its
+  work folder (`entrada.txt`) the prompt names, and `--dangerously-skip-permissions` is never passed.
+  Ollama: `/api/chat` with `format: <schema>`, `think: false`, `stream: false`, temperature 0 — but
+  `format` is not trusted (Ollama 0.32.6 with qwen3.6 ignored it: a bare number, a number where the
+  schema said string), so the schema is also in the system prompt and the first JSON object of the
+  reply is taken; callers must validate types leniently (amount as string or number).
+- **Running a CLI** (`runCLI`): an empty temp folder as cwd (no repo's settings, hooks or MCP
+  servers load), the input through stdin (agy: the work-folder file), never argv; the environment is
+  the app's with only PATH replaced; own process group, and a timeout/cancel kills the whole tree;
+  output capped at 4 MB.
+- **Finding binaries**: a Finder-launched app gets launchd's PATH, so `searchDirs` = inherited PATH
+  first (the person's own order: an old npm `codex` under mise must not shadow Homebrew's), then the
+  known install dirs (`~/.local/bin`, mise/nvm Node bins, Homebrew…); the child's PATH starts with the
+  binary's own folder (`claude` is a Node script).
+- **States and errors**: `Detect` → ready / not_installed / signed_out (`claude auth status`,
+  `codex login status`; agy has no check, «Probar» tells) / server_down / no_model. Failures are
+  `*ai.Error` with a `Kind` (usage_limit, signed_out, timeout, no_output…) read loosely from the
+  CLI's prose. `Registry.Extract(Choice)` tries the chosen engine, then — with `Fallback` or `Auto`
+  (order Claude → Codex → Gemini → Local) — the next ready one; `LocalOnly` never runs a cloud
+  engine; a `no_output` answer is not retried elsewhere.
+- **Tests** use shell-script stand-ins for the CLIs (argv, stdin and env asserted) and `httptest`
+  for Ollama; `APP_FINANCE_AI_LIVE=1 go test -run TestLiveEngines ./backend/shared/ai` runs an
+  invented email through the engines actually installed (spends plan quota, never in CI).
+
+## 24. Reading purchase emails with the AI (desktop)
+
+`backend/mailsync` reads the profile's mailbox over IMAP (Gmail by default, with an app password:
+Google's OAuth app stays in "Testing", whose tokens expire in 7 days) and turns purchase emails —
+bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI of §23.
+
+- **Incremental and read-only**: the folder is opened read-only and bodies fetched with `Peek`
+  (nothing is marked read). The watermark (`UIDValidity` + `LastUID`) moves past each chunk of
+  `readBatch` (10) emails once its movements are staged; a server that reset its UIDs is searched
+  by date again. The first read starts at the configured date (today by default), never earlier.
+- **Never twice**: before the AI, every email whose reference (`Message-ID`, else
+  `imap:<uidvalidity>:<uid>`) already has an `email` item for that profile is skipped
+  (`finance.StagedEmailRefs`): the AI's wording may differ on a second read, and with it the
+  item's `external_key`.
+- **Prefilter**: only emails whose sender or subject mentions a purchase word, a known Chilean bank
+  or store, or one of the account's extra terms reach the AI (`wanted`); «leer todos» turns it off.
+- **One AI call per chunk**: the emails go numbered in one input (each body cut at 4 000
+  characters), with a strict-mode JSON Schema (every property required, so Codex accepts it). The
+  answer is a claim: every movement is checked (`candidate`) — amount digits only (a thousands
+  separator is refused, not guessed), whole pesos for CLP, ISO currency, a date within 45 days
+  before and 1 after the email, 4-digit card or none, 1–72 cuotas, `gasto`/`abono` — and an email
+  whose answer does not hold up counts as unreadable; nothing is repaired. Amounts and indexes are
+  read as strings or numbers (`loose`), because a local model ignores the schema's types.
+- **When the AI cannot run** (usage limit, signed out, timeout, Ollama down): the read stops before
+  that chunk, records the reason in Spanish (`aiErrorText`) and the next read retries those emails;
+  only an unusable answer (`no_output`) moves on. The model name the person chose is used by that
+  engine only, never by a fallback.
+- **Where things live**: settings, AI choice, watermark and last outcome per profile in
+  `<app support>/mail/account-<uid>.json`, the password in `account-<uid>.secret`, both 0600 in a
+  0700 folder, written atomically (`Store`). They are this computer's, so they stay out of the
+  database that travels to the iPad and to Drive. A purged profile's files go at the next auto-read.
+- **When**: 20 s after startup, every 30 minutes while the app is open, and on «Revisar ahora»
+  (`SyncNow`), one read at a time on a `background.Worker`; each emits `mailsync:done`. Three
+  rejected logins pause auto-reading that mailbox until new credentials or a restart.
+- **Confirms itself, with safeguards** (`finance.StageEmail`, desktop only, one transaction per
+  email): a new pending item that is a CLP one-payment `gasto` becomes an expense when a learned
+  merchant rule, or the AI's choice among the profile's categories (the schema's `category` enum,
+  plus «(sin categoría)»: Gemini refuses an empty string in an enum),
+  gives it a category; it merges instead into the one expense typed by hand within 3 days with the
+  same amount (`mergeIntoExpense`, taking the alert's card when the expense had none). It stays
+  pending, counted by reason (`Hold*`), when it is an abono, another currency, in cuotas (the
+  alert's cuota is not the bank's), the twin of an email from another sender the same or next day
+  (store receipt + bank alert; the inbox flags it with `DuplicateItem*`), when several typed
+  expenses look like it, without a category, or when the account says «revisar todo»
+  (`ReviewAll`). Undo is the trash: the expense's item becomes reopenable.
+- **Bound methods** (`MailSyncService`): `GetMailState`, `SaveMailAccount`, `TestMailConnection`,
+  `SyncNow`, `ResyncMailFrom`, `DisconnectMail`, `ListAIEngines`, and `TestAIEngine`, which reads
+  an invented sample alert with one engine and says whether the known answer came back.
+- **Settings screen** (Configuración › Correo e IA, `components/config/MailSettings.tsx`, desktop
+  only; the PWA's `services/web/mailsync.ts` stand-in refuses every call): a guided setup that opens
+  the provider's own pages (Gmail's 2-step verification and app passwords — Gmail's IMAP is always
+  on since January 2025; iCloud's app-specific passwords; Outlook.com is not offered: it accepts only
+  OAuth) through `openExternal` (Wails `Browser.OpenURL`), one card per engine with its state,
+  «Probar» and, when not ready, the official installer and sign-in step (`lib/mailsetup.ts`, every
+  URL and command from the tool's official page), the engine choice, «solo IA local», fallback and
+  «revisar todo». `useMailSyncNotices` toasts each read's outcome for the profile on screen and
+  refetches `ledger`, `imports` and `settings` (the mailbox state lives under `settings`). An expense
+  a purchase email added or completed shows «Desde correo» in the month (`Movimiento.FromEmail`: a
+  confirmed email item points at it; Go and the web engine).
+- Tests: an in-memory IMAP server over pipes (`imapmemserver`) and a fake AI that reads the
+  synthetic emails; opt-in live test `APP_FINANCE_AI_LIVE=1` runs the sample through every ready
+  engine.
+- **Evaluating the engines on real mail** (`eval_test.go`, opt-in `APP_FINANCE_AI_EVAL=1`): the
+  truth is what the person confirmed in the inbox — each confirmed one-payment email item and the
+  expense it became, their corrections included — and the emails are fetched again from their
+  mailbox by Message-ID; every ready engine reads them and the log reports, per engine, purchases
+  found, right amount, date (±1 day), category and seconds per email. Read-only, on their computer:
+  real emails never become repository fixtures (the repo is public). It decides the «Automático»
+  order and the local model to recommend.

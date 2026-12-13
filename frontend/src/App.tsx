@@ -1,4 +1,5 @@
 import { useUFSync } from '@/lib/useUFSync'
+import { useMailSyncNotices } from '@/lib/useMailSyncNotices'
 import type { Route } from '@/lib/route'
 import { useRoute } from '@/lib/useRoute'
 import { AppShell } from '@/components/shell/AppShell'
@@ -37,6 +38,7 @@ function Screen({ route }: { route: Route }) {
 function App() {
   const route = useRoute()
   useUFSync()
+  useMailSyncNotices()
   return (
     <AppShell>
       <Screen route={route} />
