@@ -22,6 +22,7 @@ import { errorText, useQuery } from '@/lib/useQuery'
 import { formatAmount, formatCLP, formatDate, periodLabel } from '@/lib/format'
 import { ExpenseForm } from './ExpenseForm'
 import { StatementImport } from './StatementImport'
+import { filterInbox, INBOX_FILTER_FROM, NO_INBOX_FILTER, sourcesOf, type InboxFilter } from '@/lib/inboxFilter'
 import { cardColor } from '@/lib/look'
 import {
   Badge,
@@ -30,11 +31,13 @@ import {
   Callout,
   EmptyState,
   Field,
+  Input,
   Modal,
   MoneyInput,
   QueryError,
   Section,
   SegmentedControl,
+  Select,
   SkeletonRows,
   TabPanel,
   Tabs,
@@ -68,6 +71,10 @@ const SOURCE_LABEL: Record<ImportSource, string> = {
 
 // Go serializes the source as a plain string; an unknown one shows as is.
 const isImportSource = (s: string): s is ImportSource => Object.hasOwn(SOURCE_LABEL, s)
+// Compact filter controls, like Resumen's.
+const filterCls =
+  'h-9 rounded-lg bg-panel pl-3 text-sm text-fg outline-none ring-1 ring-inset ring-line-input focus:ring-2 focus:ring-focus'
+
 const sourceLabel = (s: string): string => (isImportSource(s) ? SOURCE_LABEL[s] : s)
 
 const isCredit = (it: ImportItemView) => it.kind === 'abono'
@@ -141,6 +148,7 @@ function InboxPanel() {
   const [confirming, setConfirming] = useState<ImportItemView | null>(null)
   const [asIncome, setAsIncome] = useState<ImportItemView | null>(null)
   const [busyId, setBusyId] = useState<number | 'bulk' | null>(null)
+  const [filter, setFilter] = useState<InboxFilter>(NO_INBOX_FILTER)
 
   const query = useQuery(`${status}:${version}`, async () => {
     const [items, cards, categories, merchants, rules] = await Promise.all([
@@ -186,7 +194,10 @@ function InboxPanel() {
 
   if (query.status === 'error') return <QueryError message={query.error} onRetry={reload} />
   const data = query.data
-  const readyItems = data && status === 'pendiente' ? data.items.filter(ready) : []
+  const filtering = data != null && data.items.length >= INBOX_FILTER_FROM
+  const shown = data ? (filtering ? filterInbox(data.items, filter) : data.items) : []
+  // «Confirmar sugeridos» acts on what is on screen.
+  const readyItems = data && status === 'pendiente' ? shown.filter(ready) : []
 
   return (
     <div className="space-y-6">
@@ -219,28 +230,68 @@ function InboxPanel() {
             <EmptyState icon={Inbox}>{EMPTY_TEXT[status]}</EmptyState>
           )
         ) : (
-          <ul className={`space-y-2 transition-opacity ${query.status === 'loading' ? 'opacity-60' : ''}`} aria-busy={query.status === 'loading'}>
-            {data.items.map((it) => (
-              <ImportRow
-                key={it.id}
-                item={it}
-                cards={data.cards}
-                busy={busyId !== null}
-                onConfirm={() => (isCredit(it) ? setAsIncome(it) : setConfirming(it))}
-                onDiscard={() => void run(it.id, () => FinanceService.DiscardImportItem(it.id))}
-                onRestore={() => void run(it.id, () => FinanceService.RestoreImportItem(it.id))}
-                onLink={(expenseId) => void run(it.id, () => FinanceService.LinkImportItem(it.id, expenseId))}
-                onLinkFixed={(fixedId, period) => void run(it.id, () => FinanceService.LinkImportItemToFixed(it.id, fixedId, period))}
-                onLinkTransfer={(transferId, period) =>
-                  void run(it.id, () => FinanceService.LinkImportItemToTransfer(it.id, transferId, period))
-                }
-                // The credit's own month and amount: a reversal lands when the bank posts it.
-                onRefund={(expenseId) =>
-                  void run(it.id, () => FinanceService.ConfirmImportItemAsRefund(it.id, expenseId, it.date.slice(0, 7), it.amount))
-                }
-              />
-            ))}
-          </ul>
+          <>
+            {filtering && (
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <Input
+                  type="search"
+                  aria-label="Buscar en la bandeja"
+                  placeholder="Buscar…"
+                  spellCheck={false}
+                  autoComplete="off"
+                  className={`${filterCls} w-48 pr-3`}
+                  value={filter.text}
+                  onChange={(e) => setFilter((f) => ({ ...f, text: e.target.value }))}
+                />
+                {sourcesOf(data.items).length > 1 && (
+                  <Select
+                    aria-label="Filtrar por origen"
+                    className={filterCls}
+                    value={filter.source}
+                    onChange={(e) => setFilter((f) => ({ ...f, source: e.target.value }))}
+                  >
+                    <option value="">Todos los orígenes</option>
+                    {sourcesOf(data.items).map((src) => (
+                      <option key={src} value={src}>
+                        {sourceLabel(src)}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+                <span className="text-xs text-fg-muted" aria-live="polite">
+                  {shown.length} de {data.items.length} movimientos
+                </span>
+                {(filter.text !== '' || filter.source !== '') && (
+                  <Button variant="quiet" size="sm" onClick={() => setFilter(NO_INBOX_FILTER)}>
+                    Quitar filtros
+                  </Button>
+                )}
+              </div>
+            )}
+            {shown.length === 0 && <EmptyState icon={Inbox}>Ningún movimiento coincide con el filtro.</EmptyState>}
+            <ul className={`space-y-2 transition-opacity ${query.status === 'loading' ? 'opacity-60' : ''}`} aria-busy={query.status === 'loading'}>
+              {shown.map((it) => (
+                <ImportRow
+                  key={it.id}
+                  item={it}
+                  cards={data.cards}
+                  busy={busyId !== null}
+                  onConfirm={() => (isCredit(it) ? setAsIncome(it) : setConfirming(it))}
+                  onDiscard={() => void run(it.id, () => FinanceService.DiscardImportItem(it.id))}
+                  onRestore={() => void run(it.id, () => FinanceService.RestoreImportItem(it.id))}
+                  onLink={(expenseId) => void run(it.id, () => FinanceService.LinkImportItem(it.id, expenseId))}
+                  onLinkFixed={(fixedId, period) => void run(it.id, () => FinanceService.LinkImportItemToFixed(it.id, fixedId, period))}
+                  onLinkTransfer={(transferId, period) =>
+                    void run(it.id, () => FinanceService.LinkImportItemToTransfer(it.id, transferId, period))
+                  }
+                  // The credit's own month and amount: a reversal lands when the bank posts it.
+                  onRefund={(expenseId) =>
+                    void run(it.id, () => FinanceService.ConfirmImportItemAsRefund(it.id, expenseId, it.date.slice(0, 7), it.amount))
+                  }
+                />
+              ))}
+            </ul>
+          </>
         )}
       </Section>
 

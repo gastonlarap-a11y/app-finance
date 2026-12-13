@@ -12,6 +12,7 @@ import { compare, isZero, subtract } from '@/lib/money'
 import { useQuery } from '@/lib/useQuery'
 import { formatAmount, formatCLP, formatDate, periodLabel } from '@/lib/format'
 import { Button, Callout, ConfirmAction, EmptyState, Modal, QueryError, Section, SkeletonRows } from './ui'
+import { Link } from './Link'
 
 const KIND_LABEL: Record<string, string> = { nacional: 'Nacional', internacional: 'Internacional' }
 
@@ -315,6 +316,9 @@ export function StatementBanner({ period }: { period: string }) {
           </span>
         </p>
       ))}
+      <p className="text-xs">
+        <Link to={{ page: 'importar', tab: 'estados' }}>{statements.length === 1 ? 'Ver el estado de cuenta' : 'Ver los estados de cuenta'}</Link>
+      </p>
     </div>
   )
 }

@@ -17,7 +17,7 @@ export type SidebarVariant = 'expanded' | 'rail'
 
 // usePendingImports counts the inbox movements awaiting review (0 when the
 // inbox is empty or cannot be read: the badge is a hint, never an error).
-function usePendingImports(): number {
+export function usePendingImports(): number {
   const version = useVersion('imports')
   const query = useQuery(version, async () => (await FinanceService.ListImportItems('pendiente')).data?.length ?? 0)
   return query.data ?? 0

@@ -7,7 +7,7 @@ import { errorText } from '@/lib/useQuery'
 import { Button, Callout, IconButton } from './ui'
 import { CsvImportDialog } from './CsvImport'
 
-// Outcome of one "Importar PDF" run, shown until dismissed or replaced.
+// Outcome of one file of an import run, shown until dismissed or replaced.
 type Outcome =
   | { kind: 'done'; file: string; format: string; results: string[]; notes: string[]; warnings: string[] }
   | { kind: 'error'; file: string; message: string }
@@ -85,68 +85,111 @@ function isCsv(file: File): boolean {
 export function StatementImport({ onImported }: { onImported: () => void }) {
   const inputId = useId()
   const input = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
-  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [busy, setBusy] = useState<string | null>(null) // the file being read
+  const [dragging, setDragging] = useState(false)
+  const [outcomes, setOutcomes] = useState<Outcome[]>([])
   const [csv, setCsv] = useState<{ file: string; rows: string[][] } | null>(null)
 
-  async function openCsv(file: File) {
+  // readCsv parses a CSV for the column-mapping dialog, or says why it cannot.
+  async function readCsv(file: File): Promise<{ rows: string[][] } | Outcome> {
     const { decodeText, parseCsv } = await import('@/lib/statements/csv')
     const rows = parseCsv(decodeText(new Uint8Array(await file.arrayBuffer())))
-    if (rows.length < 2) {
-      setOutcome({ kind: 'error', file: file.name, message: 'El archivo no tiene filas que leer.' })
-      return
-    }
-    setCsv({ file: file.name, rows })
+    if (rows.length < 2) return { kind: 'error', file: file.name, message: 'El archivo no tiene filas que leer.' }
+    return { rows }
   }
 
-  async function importFile(file: File) {
-    setBusy(true)
+  async function importPdf(file: File): Promise<Outcome> {
     try {
-      if (isCsv(file)) {
-        await openCsv(file)
-        return
-      }
       const data = await file.arrayBuffer()
       // pdf.js may transfer (detach) the buffer it reads: hand it a copy.
       const parsed = await readStatement(data.slice(0))
       const res = await importParsed(parsed, data)
-      if ('error' in res) {
-        setOutcome({ kind: 'error', file: file.name, message: res.error })
-        return
-      }
-      setOutcome({ kind: 'done', file: file.name, format: parsed.format, results: res.results, notes: parsed.notes, warnings: parsed.warnings })
-      onImported()
+      if ('error' in res) return { kind: 'error', file: file.name, message: res.error }
+      return { kind: 'done', file: file.name, format: parsed.format, results: res.results, notes: parsed.notes, warnings: parsed.warnings }
     } catch (err) {
-      setOutcome({ kind: 'error', file: file.name, message: errorText(err) })
+      return { kind: 'error', file: file.name, message: errorText(err) }
+    }
+  }
+
+  // importFiles reads the PDFs one after another (a later statement of the
+  // same card builds on the earlier one); a CSV needs its columns mapped, so
+  // only one opens its dialog per run.
+  async function importFiles(files: readonly File[]) {
+    if (files.length === 0 || busy) return
+    const results: Outcome[] = []
+    let csvFile: File | null = null
+    let imported = false
+    try {
+      for (const file of files) {
+        setBusy(file.name)
+        if (isCsv(file)) {
+          if (csvFile) {
+            results.push({ kind: 'error', file: file.name, message: 'Importa los CSV de a uno: cada uno necesita elegir sus columnas.' })
+          } else {
+            csvFile = file
+          }
+          continue
+        }
+        const out = await importPdf(file)
+        if (out.kind === 'done') imported = true
+        results.push(out)
+      }
+      if (csvFile) {
+        try {
+          const read = await readCsv(csvFile)
+          if ('rows' in read) setCsv({ file: csvFile.name, rows: read.rows })
+          else results.push(read)
+        } catch (err) {
+          results.push({ kind: 'error', file: csvFile.name, message: errorText(err) })
+        }
+      }
     } finally {
-      setBusy(false)
+      setOutcomes(results)
+      setBusy(null)
+      if (imported) onImported()
       if (input.current) input.current.value = '' // allow picking the same file again
     }
   }
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
+      <div
+        className={`flex flex-wrap items-center gap-3 rounded-xl border border-dashed p-3 transition-colors ${
+          dragging ? 'border-accent bg-accent-soft' : 'border-line-strong'
+        }`}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+          setDragging(true)
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragging(false)
+          void importFiles([...e.dataTransfer.files]) // errors are caught inside importFiles
+        }}
+      >
         <input
           ref={input}
           id={inputId}
           type="file"
+          multiple
           accept="application/pdf,.pdf,text/csv,.csv"
           className="sr-only"
           // Opened by the button below: keep it out of the tab order and the a11y tree.
           tabIndex={-1}
           aria-hidden="true"
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) void importFile(file) // errors are caught inside importFile
-          }}
+          onChange={(e) => void importFiles([...(e.target.files ?? [])])}
         />
-        <Button icon={FileUp} onClick={() => input.current?.click()} loading={busy}>
-          {busy ? 'Leyendo archivo…' : 'Importar cartola (PDF o CSV)'}
+        <Button icon={FileUp} onClick={() => input.current?.click()} loading={busy != null}>
+          {busy != null ? `Leyendo ${busy}…` : 'Importar cartolas (PDF o CSV)'}
         </Button>
         <span className="text-xs text-fg-subtle">
-          PDF: {pdfFormatsSummary()}. CSV: la cartola exportada por cualquier banco (eliges qué columna es cada dato).
-          Reimportar el mismo archivo no duplica movimientos.
+          O arrástralas aquí; puedes elegir varias a la vez. PDF: {pdfFormatsSummary()}. CSV: la cartola exportada por cualquier
+          banco (eliges qué columna es cada dato). Reimportar el mismo archivo no duplica movimientos.
         </span>
       </div>
 
@@ -157,25 +200,38 @@ export function StatementImport({ onImported }: { onImported: () => void }) {
           onClose={() => setCsv(null)}
           onImported={(summary, skipped) => {
             setCsv(null)
-            setOutcome({
-              kind: 'done',
-              file: csv.file,
-              format: 'CSV',
-              results: [`CSV: ${stagedText(summary, 'otras fuentes')}.`],
-              notes: skipped > 0 ? [`${skipped} filas omitidas (títulos, totales o saldos).`] : [],
-              warnings: [],
-            })
+            setOutcomes((prev) => [
+              ...prev,
+              {
+                kind: 'done',
+                file: csv.file,
+                format: 'CSV',
+                results: [`CSV: ${stagedText(summary, 'otras fuentes')}.`],
+                notes: skipped > 0 ? [`${skipped} filas omitidas (títulos, totales o saldos).`] : [],
+                warnings: [],
+              },
+            ])
             onImported()
           }}
         />
       )}
 
-      {outcome && (
+      {outcomes.map((outcome, i) => (
         <Callout
+          // Several files may share a name (from different folders); the
+          // list is replaced whole per run.
+          key={`${i}:${outcome.file}`}
           role="status"
           tone={outcome.kind === 'error' ? 'negative' : outcome.warnings.length > 0 ? 'caution' : 'positive'}
           title={outcome.file}
-          action={<IconButton label="Cerrar el resultado" icon={X} size="sm" onClick={() => setOutcome(null)} />}
+          action={
+            <IconButton
+              label={`Cerrar el resultado de ${outcome.file}`}
+              icon={X}
+              size="sm"
+              onClick={() => setOutcomes((prev) => prev.filter((o) => o !== outcome))}
+            />
+          }
         >
           {outcome.kind === 'error' ? (
             <p>{outcome.message}</p>
@@ -199,7 +255,7 @@ export function StatementImport({ onImported }: { onImported: () => void }) {
             </>
           )}
         </Callout>
-      )}
+      ))}
     </div>
   )
 }
