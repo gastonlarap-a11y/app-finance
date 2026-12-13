@@ -611,6 +611,7 @@ export interface ImportItem {
   // One leg of a transfer between own accounts: neither spending nor income.
   transferId: number | null
   transferPeriod: string // YYYY-MM of that transfer; '' = not linked
+  aiCategory: string // the category the AI chose for a purchase email ('' = none)
 }
 
 export interface ImportItemView extends ImportItem {

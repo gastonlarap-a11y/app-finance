@@ -68,6 +68,20 @@ func CategoryNames(ctx context.Context, db bun.IDB, uid int64) ([]string, error)
 	return names, nil
 }
 
+// liveCategoryNames maps each live category's lowercased name to the name as
+// the user wrote it.
+func liveCategoryNames(ctx context.Context, db bun.IDB, uid int64) (map[string]string, error) {
+	names, err := CategoryNames(ctx, db, uid)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(names))
+	for _, n := range names {
+		out[strings.ToLower(strings.TrimSpace(n))] = n
+	}
+	return out, nil
+}
+
 // StageEmail stages one email's movements (StageCandidates) and, in the same
 // transaction, confirms each new one that needs no review: merged into the one
 // expense entered by hand that looks like it, or turned into a new expense.
@@ -106,6 +120,14 @@ func StageEmail(ctx context.Context, db bun.IDB, uid int64, batch ImportBatch, o
 			if k < len(opts.Categories) {
 				suggested = opts.Categories[k]
 			}
+			// Kept on the item, so a movement left in the inbox offers it when
+			// the person confirms it by hand.
+			if c, ok := ac.categories[strings.ToLower(strings.TrimSpace(suggested))]; ok {
+				item.AICategory = c
+				if _, err := tx.NewUpdate().Model(item).Column("ai_category").Where("id = ? AND user_id = ?", id, uid).Exec(ctx); err != nil {
+					return fmt.Errorf("keeping the AI's category: %w", err)
+				}
+			}
 			outcome, err := ac.confirm(ctx, item, suggested, opts.ReviewAll)
 			if err != nil {
 				return err
@@ -138,7 +160,7 @@ type autoConfirmer struct {
 }
 
 func newAutoConfirmer(ctx context.Context, tx bun.Tx, uid int64) (*autoConfirmer, error) {
-	ac := &autoConfirmer{tx: tx, uid: uid, merchants: map[string]string{}, categories: map[string]string{}}
+	ac := &autoConfirmer{tx: tx, uid: uid, merchants: map[string]string{}}
 	if err := tx.NewSelect().Model(&ac.rules).Where("user_id = ?", uid).Order("pattern ASC", "id ASC").Scan(ctx); err != nil {
 		return nil, fmt.Errorf("listing merchant rules: %w", err)
 	}
@@ -149,12 +171,9 @@ func newAutoConfirmer(ctx context.Context, tx bun.Tx, uid int64) (*autoConfirmer
 	for _, m := range mers {
 		ac.merchants[strings.ToLower(m.Name)] = m.Category
 	}
-	names, err := CategoryNames(ctx, tx, uid)
-	if err != nil {
+	var err error
+	if ac.categories, err = liveCategoryNames(ctx, tx, uid); err != nil {
 		return nil, err
-	}
-	for _, n := range names {
-		ac.categories[strings.ToLower(strings.TrimSpace(n))] = n
 	}
 	var cards []Card
 	if err := tx.NewSelect().Model(&cards).Where("user_id = ? AND last_digits <> ''", uid).Scan(ctx); err != nil {

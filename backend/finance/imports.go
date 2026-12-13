@@ -372,6 +372,10 @@ func (s *FinanceService) listImportItems(ctx context.Context, uid int64, status 
 	if err != nil {
 		return nil, err
 	}
+	liveCategories, err := liveCategoryNames(ctx, s.db, uid)
+	if err != nil {
+		return nil, err
+	}
 	fx, err := latestFxRate(ctx, s.db, uid)
 	if err != nil {
 		return nil, err
@@ -421,6 +425,10 @@ func (s *FinanceService) listImportItems(ctx context.Context, uid int64, status 
 			if v.SuggestedCategory == "" {
 				v.SuggestedCategory = usualCategory[strings.ToLower(r.Merchant)]
 			}
+		}
+		if v.SuggestedCategory == "" && it.AICategory != "" {
+			// The AI's pick for an email, while that category still exists.
+			v.SuggestedCategory = liveCategories[strings.ToLower(strings.TrimSpace(it.AICategory))]
 		}
 		v.SuggestedAmountClp = suggestClp(it, fx)
 		if it.Status == ImportPendiente && it.Kind == ImportKindExpense {

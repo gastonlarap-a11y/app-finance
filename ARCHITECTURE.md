@@ -987,7 +987,10 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
   Pago's charge in cuotas differ by a few pesos; store receipt + bank alert; the inbox flags it
   with `DuplicateItem*`, Go and TS), when several typed
   expenses look like it, without a category, or when the account says «revisar todo»
-  (`ReviewAll`). Undo is the trash: the expense's item becomes reopenable.
+  (`ReviewAll`). Undo is the trash: the expense's item becomes reopenable. The AI's category,
+  when it names one of the profile's, is kept on the item (`import_items.ai_category`, renamed
+  with the category): a movement left pending offers it in Importar as its `SuggestedCategory`
+  while that category is live, after a learned rule (Go and TS, so the iPad offers it too).
 - **Bound methods** (`MailSyncService`): `GetMailState`, `SaveMailAccount`, `TestMailConnection`,
   `SyncNow`, `ResyncMailFrom`, `DisconnectMail`, `ListAIEngines`, and `TestAIEngine`, which reads
   an invented sample alert with one engine and says whether the known answer came back.
@@ -1009,6 +1012,7 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
   truth is what the person confirmed in the inbox — each confirmed one-payment email item and the
   expense it became, their corrections included — and the emails are fetched again from their
   mailbox by Message-ID; every ready engine reads them and the log reports, per engine, purchases
-  found, right amount, date (±1 day), category and seconds per email. Read-only, on their computer:
+  found, right amount, date (±1 day), category (only where the person set one) and seconds per
+  email. Read-only, on their computer:
   real emails never become repository fixtures (the repo is public). It decides the «Automático»
   order and the local model to recommend.

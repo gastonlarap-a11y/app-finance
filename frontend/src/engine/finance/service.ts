@@ -1396,6 +1396,16 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     return out
   }
 
+  // liveCategoryNames maps each live category's lowercased name to the name as
+  // the user wrote it (mirrors Go).
+  function liveCategoryNames(): Map<string, string> {
+    const out = new Map<string, string>()
+    for (const r of db.query('SELECT name FROM categories WHERE user_id = ? AND deleted_at IS NULL', [uid()])) {
+      out.set(asString(r.name).trim().toLowerCase(), asString(r.name))
+    }
+    return out
+  }
+
   // matchedItemsOf loads, in one query, the items the listed ones were
   // reconciled with (mirrors Go's matchedItems).
   function matchedItemsOf(items: ImportItem[]): Map<number, ImportItem> {
@@ -3905,6 +3915,8 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
             }
             // Import rules have no trash: every one that names it.
             db.exec('UPDATE merchant_rules SET category = ? WHERE category = ? AND user_id = ?', [n, old.name, uid()])
+            // The AI's pick kept on purchase emails still in the inbox (mirrors Go).
+            db.exec('UPDATE import_items SET ai_category = ? WHERE ai_category = ? AND user_id = ?', [n, old.name, uid()])
           }
           const row = db.query('SELECT * FROM categories WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [
             id,
@@ -5948,6 +5960,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       const cardByDigits = cardsByLastDigits(listCardsActive())
       const rules = listMerchantRules()
       const usualCategory = merchantCategories()
+      const liveCategories = liveCategoryNames()
       const fx = latestFxRate()
       const suggestFixed = status === ImportPendiente ? fixedSuggester() : null
       const cutoffs = cutoffsFor()
@@ -5978,7 +5991,10 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           rulePattern: rule?.pattern ?? '',
           suggestedMerchant: rule?.merchant ?? '',
           // A rule naming the merchant but no category takes the merchant's usual one (mirrors Go).
-          suggestedCategory: rule ? rule.category || (usualCategory.get(rule.merchant.toLowerCase()) ?? '') : '',
+          // Else the AI's pick for an email, while that category still exists (mirrors Go).
+          suggestedCategory:
+            (rule ? rule.category || (usualCategory.get(rule.merchant.toLowerCase()) ?? '') : '') ||
+            (liveCategories.get(it.aiCategory.trim().toLowerCase()) ?? ''),
           suggestedPattern: suggestPattern(it.description),
           duplicateExpenseId: dup?.id ?? null,
           duplicateDescription: dup?.description ?? '',

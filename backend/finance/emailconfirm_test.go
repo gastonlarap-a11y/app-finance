@@ -328,3 +328,51 @@ func TestHandTypedExpenseIsNotMarkedFromEmail(t *testing.T) {
 		t.Fatal("an expense typed by hand is not from email")
 	}
 }
+
+func TestHeldEmailKeepsTheAIsCategoryForTheInbox(t *testing.T) {
+	ctx := t.Context()
+	s := newTestService(t)
+	salud := s.CreateCategory(ctx, "Salud")
+	mustOK(t, "CreateCategory", salud.Error)
+	mustOK(t, "CreateCategory", s.CreateCategory(ctx, "Hogar").Error)
+
+	// «Revisar todo» leaves both in the inbox; the AI named a real category for
+	// the first and an invented one for the second.
+	stageEmail(t, s, emailBatch("banco",
+		alert("2026-08-12", "FARMACIA DEL BARRIO", "23990", "", "<m1@test>"),
+		alert("2026-08-13", "TIENDA RARA", "5000", "", "<m1@test>#2"),
+	), EmailOptions{Categories: []string{" salud ", "Inventada"}, ReviewAll: true})
+	byDesc := func() map[string]ImportItemView {
+		out := map[string]ImportItemView{}
+		for _, v := range mustList(t, s, ImportPendiente) {
+			out[v.Description] = v
+		}
+		return out
+	}
+	got := byDesc()
+	if v := got["FARMACIA DEL BARRIO"]; v.AICategory != "Salud" || v.SuggestedCategory != "Salud" {
+		t.Fatalf("farmacia = %+v, want the AI's category kept as the profile writes it and offered", v)
+	}
+	if v := got["TIENDA RARA"]; v.AICategory != "" || v.SuggestedCategory != "" {
+		t.Fatalf("tienda = %+v, want a category the profile lacks never kept", v)
+	}
+
+	// A rename follows; a learned rule wins; a trashed category is no longer offered.
+	mustOK(t, "UpdateCategory", s.UpdateCategory(ctx, salud.Data.ID, "Salud y farmacia").Error)
+	if v := byDesc()["FARMACIA DEL BARRIO"]; v.SuggestedCategory != "Salud y farmacia" {
+		t.Fatalf("after rename = %+v", v)
+	}
+	if err := saveMerchantRule(ctx, s.db, &MerchantRule{UserID: 1, Pattern: "farmacia del", Merchant: "Farmacia Barrio", Category: "Hogar"}); err != nil {
+		t.Fatal(err)
+	}
+	if v := byDesc()["FARMACIA DEL BARRIO"]; v.SuggestedCategory != "Hogar" {
+		t.Fatalf("with a rule = %+v, want the rule's category", v)
+	}
+	if _, err := s.db.NewDelete().Model((*MerchantRule)(nil)).Where("user_id = 1").Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mustOK(t, "DeleteCategory", s.DeleteCategory(ctx, salud.Data.ID).Error)
+	if v := byDesc()["FARMACIA DEL BARRIO"]; v.SuggestedCategory != "" {
+		t.Fatalf("after trashing the category = %+v, want nothing offered", v)
+	}
+}

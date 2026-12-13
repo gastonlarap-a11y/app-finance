@@ -370,6 +370,11 @@ func (s *FinanceService) UpdateCategory(ctx context.Context, id int64, name stri
 				Set("category = ?", name).Where("category = ? AND user_id = ?", old.Name, uid).Exec(ctx); err != nil {
 				return err
 			}
+			// The AI's pick kept on purchase emails still in the inbox.
+			if _, err := tx.NewUpdate().Model((*ImportItem)(nil)).
+				Set("ai_category = ?", name).Where("ai_category = ? AND user_id = ?", old.Name, uid).Exec(ctx); err != nil {
+				return err
+			}
 		}
 		return tx.NewSelect().Model(cat).Where("id = ? AND user_id = ?", id, uid).Scan(ctx)
 	})
