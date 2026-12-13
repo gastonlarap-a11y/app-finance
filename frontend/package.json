@@ -29,7 +29,7 @@
     "comlink": "^4.4.2",
     "decimal.js": "^10.6.0",
     "jotai": "^3.1.0",
-    "lucide-react": "^1.85.0",
+    "lucide-react": "^1.88.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
