@@ -1264,7 +1264,12 @@ export interface SettingsServiceContract {
   DownloadDriveBackup(): Promise<ChooseFolderResult>
   InspectBackup(path: string): Promise<InspectResult>
   RestoreBackup(path: string): Promise<RestoreResult>
+  // Shows one of the app's folders in Finder/Explorer (desktop only).
+  OpenFolder(which: AppFolder): Promise<OpResult>
 }
+
+// The app's folders OpenFolder can show (Go: settings.Folder*).
+export type AppFolder = 'datos' | 'respaldos' | 'registros' | 'correo'
 
 // ---------- purchase emails read by the installed AI (desktop-native: a browser cannot open IMAP
 // nor run a CLI; backend/mailsync + backend/shared/ai) ----------

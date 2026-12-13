@@ -4,6 +4,7 @@
 // that still reaches them fails visibly instead of silently. The web-only
 // backup story is export/import of the SQLite file (see exportDb/importDb).
 import type {
+  AppFolder,
   AppError,
   ApplyFolderResult,
   BackupFilesResult,
@@ -90,6 +91,9 @@ export const SettingsService: SettingsServiceContract = {
     return { error: WEB_ONLY }
   },
   async RestoreBackup(_path: string): Promise<RestoreResult> {
+    return { error: WEB_ONLY }
+  },
+  async OpenFolder(_which: AppFolder): Promise<OpResult> {
     return { error: WEB_ONLY }
   },
 }

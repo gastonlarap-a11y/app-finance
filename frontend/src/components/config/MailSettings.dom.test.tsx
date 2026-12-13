@@ -24,6 +24,15 @@ const st = vi.hoisted(() => ({
   opened: [] as string[],
 }))
 
+vi.mock('@/services/settings', () => ({
+  SettingsService: {
+    OpenFolder: (which: string) => {
+      st.calls.push(`carpeta:${which}`)
+      return Promise.resolve({})
+    },
+  },
+}))
+
 vi.mock('@/services/mailsync', () => ({
   MAIL_AVAILABLE: true,
   MailSyncService: {
@@ -122,6 +131,8 @@ describe('MailSettings', () => {
     await expect.element(page.getByText('Aún no se ha revisado.')).toBeVisible()
     await page.getByRole('button', { name: 'Revisar ahora' }).click()
     await expect.poll(() => st.calls).toEqual(['sync'])
+    await page.getByRole('button', { name: 'Abrir carpeta de ajustes' }).click()
+    await expect.poll(() => st.calls).toEqual(['sync', 'carpeta:correo'])
   })
 
   it('reads again from a chosen date, and hides the first-read date once connected', async () => {

@@ -5,6 +5,7 @@ import { notify } from '@/lib/notify'
 import { useQuery } from '@/lib/useQuery'
 import { RefreshCw, Sparkles } from 'lucide-react'
 import { Banner, Bar, Button, Callout, Modal, Section } from './ui'
+import { OpenFolderButton } from './OpenFolderButton'
 
 function formatMB(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -171,6 +172,10 @@ export function UpdatesSettings() {
         <Button variant="secondary" icon={RefreshCw} onClick={() => void checkNow()} loading={checking}>
           {checking ? 'Buscando…' : 'Buscar actualizaciones'}
         </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          <p className="text-xs text-fg-subtle">Si algo falla, los registros de la app cuentan qué pasó.</p>
+          <OpenFolderButton which="registros">Abrir registros</OpenFolderButton>
+        </div>
       </div>
     </Section>
   )

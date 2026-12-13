@@ -103,8 +103,8 @@ func TestLiveEval(t *testing.T) {
 			}
 		}
 		perEmail := time.Since(start) / time.Duration(max(len(msgs), 1))
-		t.Logf("%-8s purchase %d/%d · amount %d · date %d · category %d · failed %d · %.1fs per email",
-			st.ID, score.purchase, len(msgs), score.amount, score.date, score.category, score.failed, perEmail.Seconds())
+		t.Logf("%-8s purchase %d/%d · amount %d · date %d · category %d/%d · failed %d · %.1fs per email",
+			st.ID, score.purchase, len(msgs), score.amount, score.date, score.category, score.categorized, score.failed, perEmail.Seconds())
 	}
 }
 
@@ -186,10 +186,12 @@ func fetchByRef(ctx context.Context, t *testing.T, svc *Service, acc *Account, t
 	return msgs, refs
 }
 
-type evalScore struct{ purchase, amount, date, category, failed int }
+// evalScore counts the hits; category is judged only on the emails whose expense the person gave
+// a category (categorized), since an empty one says nothing about the AI's pick.
+type evalScore struct{ purchase, amount, date, category, categorized, failed int }
 
 // add scores one email: the engine found a purchase, with the confirmed amount, a date within a
-// day of it (a later statement may have moved it) and the confirmed category.
+// day of it (a later statement may have moved it) and the confirmed category, when there is one.
 func (s *evalScore) add(want evalTruthRow, got readEmail, show bool, t *testing.T, engine ai.EngineID) {
 	if !got.purchase || got.err != nil || len(got.batch.Items) == 0 {
 		if show {
@@ -206,8 +208,11 @@ func (s *evalScore) add(want evalTruthRow, got readEmail, show bool, t *testing.
 		if d, err := time.Parse(dateLayout, c.Date); err == nil && d.Sub(want.date).Abs() <= 24*time.Hour {
 			s.date++
 		}
-		if strings.EqualFold(got.categories[i], want.category) {
-			s.category++
+		if want.category != "" {
+			s.categorized++
+			if strings.EqualFold(got.categories[i], want.category) {
+				s.category++
+			}
 		}
 		return
 	}
@@ -262,7 +267,7 @@ func TestEvalScoresAgainstWhatTheUserConfirmed(t *testing.T) {
 	for i, r := range res {
 		score.add(truth[refs[i]], r, false, t, ai.Claude)
 	}
-	if score != (evalScore{purchase: 2, amount: 1, date: 1, category: 1}) {
+	if score != (evalScore{purchase: 2, amount: 1, date: 1, category: 1, categorized: 1}) {
 		t.Fatalf("score = %+v, want the corrected kiosk counted as a wrong amount", score)
 	}
 }
