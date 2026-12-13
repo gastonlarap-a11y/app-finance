@@ -1281,7 +1281,7 @@ export interface EngineStatus {
   version: string
   path: string // the binary found, or Ollama's endpoint
   detail: string
-  models: string[] | null // Ollama's pulled models
+  models: string[] | null // the models it offers: Ollama's downloaded ones, the CLIs' lists (settings page only)
   local: boolean // the text never leaves this computer
 }
 
@@ -1316,6 +1316,7 @@ export interface MailAccountInput {
   extra: string // extra words or senders that mark a purchase email
   engine: string // EngineChoice
   model: string
+  notes: string // the person's hints for the AI, added to its instructions (≤ 1000 characters)
   localOnly: boolean
   fallback: boolean
 }
@@ -1349,6 +1350,7 @@ export interface MailState {
   extra: string
   engine: string
   model: string
+  notes: string // the person's hints for the AI, added to its instructions (≤ 1000 characters)
   localOnly: boolean
   fallback: boolean
   syncing: boolean

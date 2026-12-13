@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -229,20 +230,22 @@ func (ac *autoConfirmer) confirm(ctx context.Context, item *ImportItem, suggeste
 	return "confirmed", confirmIntoNewExpense(ctx, ac.tx, ac.uid, item, ex, cutoff)
 }
 
-// hasTwin reports another email from a different sender that moves the same
-// amount within emailTwinDays: the store's receipt and the bank's alert of one
-// purchase. Both stay for the user (inboxmatch flags the later one).
+// hasTwin reports another email from a different sender that moves the same or
+// a near amount (nearAmount) within emailTwinDays: the store's receipt and the
+// bank's or Mercado Pago's alert of one purchase. Both stay for the user
+// (inboxmatch flags the later one).
 func (ac *autoConfirmer) hasTwin(ctx context.Context, item *ImportItem) (bool, error) {
-	ok, err := ac.tx.NewSelect().Model((*ImportItem)(nil)).
+	var others []ImportItem
+	err := ac.tx.NewSelect().Model(&others).Column("amount").
 		Where("user_id = ? AND id <> ? AND source = ? AND issuer <> ? AND status <> ?",
 			ac.uid, item.ID, ImportSourceEmail, item.Issuer, ImportDescartado).
-		Where("kind = ? AND currency = ? AND amount = ?", item.Kind, item.Currency, item.Amount.String()).
+		Where("kind = ? AND currency = ?", item.Kind, item.Currency).
 		Where("ABS(julianday(date) - julianday(?)) <= ?", item.Date, emailTwinDays).
-		Exists(ctx)
+		Scan(ctx)
 	if err != nil {
 		return false, fmt.Errorf("finding email twins: %w", err)
 	}
-	return ok, nil
+	return slices.ContainsFunc(others, func(o ImportItem) bool { return nearAmount(o.Amount, item.Amount) }), nil
 }
 
 // manualMatches lists the live expenses entered by hand (no bank movement

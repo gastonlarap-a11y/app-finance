@@ -56,7 +56,7 @@ type Status struct {
 	Version string   `json:"version"`
 	Path    string   `json:"path"`   // the binary found, or the Ollama endpoint
 	Detail  string   `json:"detail"` // a short note for the settings card
-	Models  []string `json:"models"` // Ollama's pulled models; empty for the CLIs
+	Models  []string `json:"models"` // the models it offers (Ollama's pulled ones, the CLIs' lists); empty = only its default
 	Local   bool     `json:"local"`  // the text never leaves this computer
 }
 

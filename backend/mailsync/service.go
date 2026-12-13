@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/uptrace/bun"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -38,6 +39,8 @@ const EventSyncDone = "mailsync:done"
 func init() { application.RegisterEvent[SyncEvent](EventSyncDone) }
 
 const (
+	// maxNotes caps the person's hints for the AI: they ride along with every read.
+	maxNotes      = 1000
 	autoSyncEvery = 30 * time.Minute
 	// firstAutoSync lets the window open before the first network round-trip.
 	firstAutoSync  = 20 * time.Second
@@ -261,7 +264,7 @@ func (s *Service) GetMailState(_ context.Context) MailStateResult {
 		Configured: true, HasPassword: pwErr == nil,
 		Host: acc.Host, Port: acc.Port, Username: acc.Username, Folder: acc.Folder,
 		StartDate: acc.StartDate, AutoSync: acc.AutoSync, ReadAll: acc.ReadAll, ReviewAll: acc.ReviewAll, Extra: acc.Extra,
-		Engine: acc.Engine, Model: acc.Model, LocalOnly: acc.LocalOnly, Fallback: acc.Fallback,
+		Engine: acc.Engine, Model: acc.Model, Notes: acc.Notes, LocalOnly: acc.LocalOnly, Fallback: acc.Fallback,
 		Syncing: syncing, LastSyncedAt: acc.LastSyncedAt, LastError: acc.LastError,
 		LastEngine: acc.LastEngine, Last: acc.Last,
 	}}
@@ -274,6 +277,7 @@ func validateInput(in AccountInput, today time.Time) (AccountInput, *shared.AppE
 	in.StartDate = strings.TrimSpace(in.StartDate)
 	in.Extra = strings.TrimSpace(in.Extra)
 	in.Model = strings.TrimSpace(in.Model)
+	in.Notes = strings.TrimSpace(in.Notes)
 	if in.Host == "" {
 		in.Host = gmailHost
 	}
@@ -305,6 +309,12 @@ func validateInput(in AccountInput, today time.Time) (AccountInput, *shared.AppE
 		in.Engine = ai.Auto
 	case in.Engine != ai.Auto && !ai.Valid(in.Engine):
 		return in, shared.NewError(shared.ErrValidation, "motor de IA desconocido: "+string(in.Engine))
+	}
+	if in.Model != "" && !ai.ValidModel(in.Model) {
+		return in, shared.NewError(shared.ErrValidation, "nombre de modelo inválido: "+in.Model)
+	}
+	if utf8.RuneCountInString(in.Notes) > maxNotes {
+		return in, shared.NewError(shared.ErrValidation, "las indicaciones para la IA admiten hasta "+strconv.Itoa(maxNotes)+" caracteres")
 	}
 	if in.LocalOnly && in.Engine != ai.Auto && in.Engine != ai.Local {
 		return in, shared.NewError(shared.ErrValidation, "con «solo IA local» el motor debe ser Automático u Ollama")
@@ -338,7 +348,7 @@ func (s *Service) SaveMailAccount(_ context.Context, in AccountInput) OpResult {
 		moved := acc.Host != in.Host || acc.Username != in.Username || acc.Folder != in.Folder || acc.StartDate != in.StartDate
 		acc.Host, acc.Port, acc.Username, acc.Folder, acc.StartDate = in.Host, in.Port, in.Username, in.Folder, in.StartDate
 		acc.AutoSync, acc.ReadAll, acc.ReviewAll, acc.Extra = in.AutoSync, in.ReadAll, in.ReviewAll, in.Extra
-		acc.Engine, acc.Model, acc.LocalOnly, acc.Fallback = in.Engine, in.Model, in.LocalOnly, in.Fallback
+		acc.Engine, acc.Model, acc.Notes, acc.LocalOnly, acc.Fallback = in.Engine, in.Model, in.Notes, in.LocalOnly, in.Fallback
 		// The last error belongs to the settings that produced it (typically a rejected
 		// password): new settings start clean until they are tried.
 		acc.LastError = ""
@@ -460,7 +470,7 @@ func (s *Service) DisconnectMail(_ context.Context) OpResult {
 
 // ListAIEngines reports every AI engine's state on this computer (installed, signed in, ready).
 func (s *Service) ListAIEngines(ctx context.Context) EnginesResult {
-	return EnginesResult{Data: s.ai.Statuses(ctx)}
+	return EnginesResult{Data: s.ai.Catalog(ctx)}
 }
 
 // sampleEmail is an invented purchase alert with a known answer, for «Probar».
@@ -488,7 +498,7 @@ func (s *Service) TestAIEngine(ctx context.Context, engine ai.EngineID, model st
 	defer cancel()
 	start := time.Now()
 	res, _, err := readWithAI(ctx, s.ai, ai.Choice{Engine: engine}, strings.TrimSpace(model),
-		[]Message{sampleEmail}, []string{sampleEmail.MessageID}, sampleCategories)
+		[]Message{sampleEmail}, []string{sampleEmail.MessageID}, sampleCategories, "")
 	out := &EngineTest{Engine: engine, Millis: time.Since(start).Milliseconds()}
 	if err != nil {
 		out.ErrorKind = ai.KindOf(err)

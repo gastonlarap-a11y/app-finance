@@ -67,6 +67,23 @@ func (r *Registry) Statuses(ctx context.Context) []Status {
 	return out
 }
 
+// Catalog is Statuses plus, for each ready CLI, the models it offers: for the settings page only
+// (Extract's readiness check stays on the quick Statuses).
+func (r *Registry) Catalog(ctx context.Context) []Status {
+	out := r.Statuses(ctx)
+	var wg sync.WaitGroup
+	for i := range out {
+		lister, ok := r.Engine(out[i].ID).(interface {
+			Models(ctx context.Context) []string
+		})
+		if ok && out[i].State == StateReady {
+			wg.Go(func() { out[i].Models = lister.Models(ctx) })
+		}
+	}
+	wg.Wait()
+	return out
+}
+
 // Choice is how the person set the engine up.
 type Choice struct {
 	Engine    EngineID // Auto or one engine

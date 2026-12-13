@@ -21,8 +21,9 @@ Detail: `ARCHITECTURE.md` §18.
   emails go through `finance.StageEmail`, which confirms a plain CLP one-payment purchase with a
   known category (merchant rule first, else the AI's pick among the profile's categories) or merges
   it into the single expense typed by hand that matches; abonos, other currencies, cuotas, a twin
-  email from another sender, several look-alike expenses, no category or «revisar todo» stay
-  pending (`Hold*`). Undo = trash the expense (its item reopens).
+  email from another sender (same amount or ≤ 0.5 % apart: `nearAmount`, Go and TS), several
+  look-alike expenses, no category or «revisar todo» stay pending (`Hold*`). Undo = trash the
+  expense (its item reopens).
 - A statement or cartola line that reconciles with an email already confirmed completes that
   expense (`completeWithStatement` → `applyBankFacts`, TS mirror): bank date, amount, cuotas,
   month, descriptor, and the card when the email had none; a line linked to the email expense's

@@ -956,6 +956,14 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
   that chunk, records the reason in Spanish (`aiErrorText`) and the next read retries those emails;
   only an unusable answer (`no_output`) moves on. The model name the person chose is used by that
   engine only, never by a fallback.
+- **The person's say**: any engine may get a model (`Account.Model`, checked by `ai.ValidModel` —
+  never something that reads as a flag); the settings page offers each engine's own list
+  (`Registry.Catalog`: Ollama's downloaded models, Claude's aliases from its `--help`,
+  `codex debug models` entries shown in its picker, `agy models`), fetched for that page only —
+  every read's readiness check stays on the quick `Statuses`. Their hints for the AI
+  (`Account.Notes`, ≤ 1 000 characters: «las transferencias a personas no son compras») are
+  appended to the instructions of every read; they help it decide, never change the answer's
+  form, and the eval uses them too.
 - **Where things live**: settings, AI choice, watermark and last outcome per profile in
   `<app support>/mail/account-<uid>.json`, the password in `account-<uid>.secret`, both 0600 in a
   0700 folder, written atomically (`Store`). They are this computer's, so they stay out of the
@@ -971,7 +979,9 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
   same amount (`mergeIntoExpense`, taking the alert's card when the expense had none). It stays
   pending, counted by reason (`Hold*`), when it is an abono, another currency, in cuotas (the
   alert's cuota is not the bank's), the twin of an email from another sender the same or next day
-  (store receipt + bank alert; the inbox flags it with `DuplicateItem*`), when several typed
+  with the same amount or one at most 0.5 % apart (`nearAmount`: a store's total and Mercado
+  Pago's charge in cuotas differ by a few pesos; store receipt + bank alert; the inbox flags it
+  with `DuplicateItem*`, Go and TS), when several typed
   expenses look like it, without a category, or when the account says «revisar todo»
   (`ReviewAll`). Undo is the trash: the expense's item becomes reopenable.
 - **Bound methods** (`MailSyncService`): `GetMailState`, `SaveMailAccount`, `TestMailConnection`,

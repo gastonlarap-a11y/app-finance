@@ -27,6 +27,7 @@ type AccountInput struct {
 	Extra     string      `json:"extra"`
 	Engine    ai.EngineID `json:"engine"` // "" = automatic
 	Model     string      `json:"model"`
+	Notes     string      `json:"notes"` // the person's hints for the AI, ≤ maxNotes characters
 	LocalOnly bool        `json:"localOnly"`
 	Fallback  bool        `json:"fallback"`
 }
@@ -61,6 +62,7 @@ type MailState struct {
 	Extra        string      `json:"extra"`
 	Engine       ai.EngineID `json:"engine"`
 	Model        string      `json:"model"`
+	Notes        string      `json:"notes"`
 	LocalOnly    bool        `json:"localOnly"`
 	Fallback     bool        `json:"fallback"`
 	Syncing      bool        `json:"syncing"`

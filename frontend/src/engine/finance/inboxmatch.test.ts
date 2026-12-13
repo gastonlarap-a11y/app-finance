@@ -118,3 +118,16 @@ describe('duplicados entre formatos', () => {
     expect(await list('pendiente')).toHaveLength(4)
   })
 })
+
+// Mirror of TestStoreTotalAndPaymentAFewPesosApartAreTwins (emailconfirm_test.go): the inbox half.
+describe('correos gemelos con montos casi iguales', () => {
+  it('marca el pago de la tienda unos pesos distinto, pero no otra compra', async () => {
+    await stage({ source: 'email', issuer: 'tienda', items: [candidate({ date: '2026-08-20', description: 'TIENDA HOGAR', amount: '1250013', reference: '<tienda@test>' })] })
+    await stage({ source: 'email', issuer: 'pagos', items: [candidate({ date: '2026-08-20', description: 'Pago en tienda', amount: '1249998', cardLastDigits: '4321', reference: '<pagos@test>' })] })
+    await stage({ source: 'email', issuer: 'pagos', items: [candidate({ date: '2026-08-20', description: 'Otra compra', amount: '1100000', reference: '<otra@test>' })] })
+    const store = await pending('TIENDA HOGAR')
+    expect(store.duplicateItemId).toBeNull()
+    expect(await pending('Pago en tienda')).toMatchObject({ duplicateItemId: store.id, duplicateItemSource: 'email' })
+    expect((await pending('Otra compra')).duplicateItemId).toBeNull()
+  })
+})

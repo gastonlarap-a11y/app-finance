@@ -36,10 +36,13 @@ type Account struct {
 	// Extra are more words or sender addresses/domains for the prefilter, comma-separated.
 	Extra string `json:"extra"`
 
-	Engine    ai.EngineID `json:"engine"` // ai.Auto or one engine
-	Model     string      `json:"model"`  // "" = the engine's default
-	LocalOnly bool        `json:"localOnly"`
-	Fallback  bool        `json:"fallback"`
+	Engine ai.EngineID `json:"engine"` // ai.Auto or one engine
+	Model  string      `json:"model"`  // "" = the engine's default
+	// Notes are the person's own hints for the AI ("las transferencias a personas no son
+	// compras"), added to its instructions: they help it decide, never change the answer's form.
+	Notes     string `json:"notes"`
+	LocalOnly bool   `json:"localOnly"`
+	Fallback  bool   `json:"fallback"`
 
 	// Incremental-sync watermark: the next sync asks only for UIDs above LastUID, unless the
 	// server reset its UIDs (UIDValidity changed).

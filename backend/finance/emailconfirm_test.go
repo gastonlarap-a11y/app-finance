@@ -150,6 +150,47 @@ func TestStoreReceiptAndBankAlertAreNotTwoExpenses(t *testing.T) {
 	}
 }
 
+// A store's total and the payment app's charge for it may differ by a few pesos (Mercado Pago's
+// cuotas round the total): still one purchase. A clearly different amount is another purchase.
+func TestStoreTotalAndPaymentAFewPesosApartAreTwins(t *testing.T) {
+	ctx := t.Context()
+	s := newTestService(t)
+	mustOK(t, "CreateCategory", s.CreateCategory(ctx, "Hogar").Error)
+	opts := EmailOptions{Categories: []string{"Hogar"}}
+	if st := stageEmail(t, s, emailBatch("tienda", alert("2026-08-20", "TIENDA HOGAR", "1250013", "", "<tienda@test>")), opts); st.Confirmed != 1 {
+		t.Fatalf("store receipt = %+v", st)
+	}
+	st := stageEmail(t, s, emailBatch("pagos", alert("2026-08-20", "TIENDA HOGAR", "1249998", "4321", "<pagos@test>")), opts)
+	if st.Held[HoldTwin] != 1 {
+		t.Fatalf("payment = %+v, want held as the receipt's twin", st)
+	}
+	pend := mustList(t, s, ImportPendiente)
+	if len(pend) != 1 || pend[0].DuplicateItemID == nil {
+		t.Fatalf("pending = %+v, want the payment flagged as a possible duplicate", pend)
+	}
+	// 12 % apart: not the same purchase, nothing flagged.
+	if st := stageEmail(t, s, emailBatch("pagos", alert("2026-08-20", "TIENDA HOGAR", "1100000", "", "<otra@test>")), opts); st.Confirmed != 1 {
+		t.Fatalf("another purchase = %+v, want it confirmed", st)
+	}
+}
+
+func TestNearAmountAllowsHalfAPercent(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"1250013", "1249998", true},
+		{"10000", "10050", true},
+		{"10000", "10051", false},
+		{"23990", "23990", true},
+		{"1100000", "1250013", false},
+	} {
+		if got := nearAmount(dec(t, c.a), dec(t, c.b)); got != c.want {
+			t.Errorf("nearAmount(%s, %s) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
 func TestEmailCompletesTheExpenseEnteredByHand(t *testing.T) {
 	ctx := t.Context()
 	s := newTestService(t)

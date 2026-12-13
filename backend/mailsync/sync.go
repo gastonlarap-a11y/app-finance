@@ -279,7 +279,7 @@ func (s *Service) readChunk(ctx context.Context, acc *Account, uidValidity uint3
 	if err != nil {
 		return "", err
 	}
-	results, engine, err := readWithAI(ctx, s.ai, acc.choice(), model, fresh, freshRefs, categories)
+	results, engine, err := readWithAI(ctx, s.ai, acc.choice(), model, fresh, freshRefs, categories, acc.Notes)
 	if err != nil {
 		if ai.Transient(err) {
 			sum.Read -= len(fresh)
