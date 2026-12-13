@@ -174,7 +174,9 @@ summaries.perf.test.ts` does the same for the web engine (`BENCH=1`). Rules that
 
 Read-only aggregates built on top: `CommitmentsForecast` (`forecast.go` — future installments + active
 fixed expenses vs. salary: a month's confirmed or base salary, else — only without a base salary — the
-last confirmed one) and `SearchExpenses`
+last confirmed one), `ActiveInstallmentPlans` (`plans.go` — the plans of live expenses with cuotas
+billed after a month, by month like a Movimiento's soFar/remaining, plus what they bill each month;
+Proyección's «Cuotas en curso» groups them by the month they free up, `lib/plans.ts`) and `SearchExpenses`
 (`search.go` — `fold(x) LIKE fold(?)` with escaped wildcards, so case and accents never matter:
 «cafe» finds «Café», «nunoa» finds «ÑUÑOA»; category/card/period-range filters, paginated with a count).
 `YearSummary.CategoriaMeses` is the category × month breakdown (same pass that builds `PorCategoria`).
