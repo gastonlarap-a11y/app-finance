@@ -32,6 +32,7 @@ const item = (over: Partial<ImportItemView>): ImportItemView => ({
   refundId: null,
   transferId: null,
   transferPeriod: '',
+  aiCategory: '',
   cardId: null,
   cardName: '',
   rulePattern: '',
@@ -125,5 +126,11 @@ describe('inbox suggestions for transfers and duplicates', () => {
     await expect.element(page.getByText('OP-12345678')).toBeVisible()
     await expect.element(page.getByText('Compra en farmacia')).toBeVisible()
     await expect.element(page.getByText('<abc123@correo.test>')).not.toBeInTheDocument()
+  })
+
+  it("names the AI's category for an email no rule covers", async () => {
+    state.items = [item({ id: 3, source: 'email', description: 'Compra en farmacia', suggestedCategory: 'Salud' })]
+    await render(<ImportInboxView tab="bandeja" />)
+    await expect.element(page.getByText('Categoría sugerida por la IA: Salud')).toBeVisible()
   })
 })

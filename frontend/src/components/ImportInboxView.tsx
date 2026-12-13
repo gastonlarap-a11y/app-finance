@@ -419,6 +419,11 @@ function ImportRow({
             {it.suggestedCategory !== '' && <> · {it.suggestedCategory}</>} <span className="text-fg-subtle">(regla «{it.rulePattern}»)</span>
           </div>
         )}
+        {it.rulePattern === '' && it.suggestedCategory !== '' && (
+          <div className="text-xs text-fg-muted">
+            Categoría sugerida por la IA: <span className="text-fg">{it.suggestedCategory}</span>
+          </div>
+        )}
         {it.status === 'conciliado' && it.matchedSource !== '' && (
           <div className="text-xs text-fg-muted">
             Mismo movimiento que {sourceLabel(it.matchedSource).toLowerCase()} del {formatDate(it.matchedDate)}

@@ -77,6 +77,10 @@ type ImportItem struct {
 	// (LinkImportItemToTransfer): neither spending nor income.
 	TransferID     *int64 `bun:"transfer_id" json:"transferId"`
 	TransferPeriod string `bun:"transfer_period,notnull" json:"transferPeriod"` // YYYY-MM of that transfer; "" = not linked
+
+	// AICategory is the category the AI chose for a purchase email, one of the
+	// profile's when it was read ("" = none, or not an email).
+	AICategory string `bun:"ai_category,notnull" json:"aiCategory"`
 }
 
 // Import item kinds.

@@ -97,6 +97,7 @@ export function rowToImportItem(r: SqlRow): ImportItem {
     refundId: asNullableNumber(r.refund_id),
     transferId: asNullableNumber(r.transfer_id),
     transferPeriod: asString(r.transfer_period),
+    aiCategory: asString(r.ai_category),
   }
 }
 

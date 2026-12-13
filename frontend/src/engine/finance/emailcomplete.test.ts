@@ -120,3 +120,30 @@ describe('dos correos de la misma compra', () => {
     expect(receipt.duplicateItemId).toBeNull()
   })
 })
+
+// Mirror of TestHeldEmailKeepsTheAIsCategoryForTheInbox: an email left in the inbox on the desktop
+// reaches the iPad with the AI's category, which Importar offers while that category exists.
+describe('la categoría que eligió la IA para un correo pendiente', () => {
+  it('se ofrece en Importar, sigue un cambio de nombre y cede ante una regla', async () => {
+    const salud = await finance.CreateCategory('Salud')
+    expect(salud.error).toBeUndefined()
+    expect((await finance.CreateCategory('Hogar')).error).toBeUndefined()
+    const st = await finance.StageImport({
+      source: 'email',
+      issuer: 'banco',
+      items: [candidate({ date: '2026-08-12', description: 'FARMACIA DEL BARRIO', amount: '23990', reference: '<m1@test>' })],
+    })
+    expect(st.error).toBeUndefined()
+    db.exec("UPDATE import_items SET ai_category = 'Salud'") // what the desktop's StageEmail kept
+    const offered = async () => (await finance.ListImportItems('pendiente')).data![0]!.suggestedCategory
+
+    expect(await offered()).toBe('Salud')
+    expect((await finance.UpdateCategory(salud.data!.id, 'Salud y farmacia')).error).toBeUndefined()
+    expect(await offered()).toBe('Salud y farmacia')
+    db.exec("INSERT INTO merchant_rules (user_id, pattern, merchant, category) VALUES (1, 'farmacia del', 'Farmacia Barrio', 'Hogar')")
+    expect(await offered()).toBe('Hogar')
+    db.exec('DELETE FROM merchant_rules')
+    expect((await finance.DeleteCategory(salud.data!.id)).error).toBeUndefined()
+    expect(await offered()).toBe('')
+  })
+})

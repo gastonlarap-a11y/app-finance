@@ -58,6 +58,7 @@ describe('migrationFiles', () => {
       '20260929042',
       '20261201043', // expenses.note
       '20261201044', // expense_splits
+      '20261213045', // import_ai_category
     ])
   })
 
