@@ -34,7 +34,8 @@ import (
 //
 // APP_FINANCE_AI_EVAL_LIMIT caps the emails (default 20); APP_FINANCE_AI_EVAL_USER picks the
 // profile (default: the active one); APP_FINANCE_AI_EVAL_ENGINES lists the engines to run
-// (comma-separated ids such as "ollama", default: every ready one).
+// (comma-separated ids such as "ollama", default: every ready one); APP_FINANCE_AI_EVAL_MODEL
+// names the model, for one engine at a time (default: each engine's own).
 func TestLiveEval(t *testing.T) {
 	if os.Getenv("APP_FINANCE_AI_EVAL") == "" {
 		t.Skip("opt-in: set APP_FINANCE_AI_EVAL=1 (reads your real mailbox and database, read-only)")
@@ -84,6 +85,7 @@ func TestLiveEval(t *testing.T) {
 	t.Logf("%d confirmed purchase emails found in the mailbox (of %d asked)", len(msgs), len(truth))
 
 	show := os.Getenv("APP_FINANCE_AI_EVAL_SHOW") != ""
+	model := os.Getenv("APP_FINANCE_AI_EVAL_MODEL")
 	only := strings.FieldsFunc(os.Getenv("APP_FINANCE_AI_EVAL_ENGINES"), func(r rune) bool { return r == ',' || r == ' ' })
 	for _, st := range reg.Statuses(ctx) {
 		if len(only) > 0 && !slices.Contains(only, string(st.ID)) {
@@ -97,7 +99,7 @@ func TestLiveEval(t *testing.T) {
 		start := time.Now()
 		for i := 0; i < len(msgs); i += readBatch {
 			j := min(i+readBatch, len(msgs))
-			res, _, err := readWithAI(ctx, reg, ai.Choice{Engine: st.ID}, "", msgs[i:j], refs[i:j], categories, acc.Notes)
+			res, _, err := readWithAI(ctx, reg, ai.Choice{Engine: st.ID}, model, msgs[i:j], refs[i:j], categories, acc.Notes)
 			if err != nil {
 				score.failed += j - i
 				t.Logf("%-8s batch %d failed: %v", st.ID, i/readBatch, err)
@@ -108,8 +110,8 @@ func TestLiveEval(t *testing.T) {
 			}
 		}
 		perEmail := time.Since(start) / time.Duration(max(len(msgs), 1))
-		t.Logf("%-8s purchase %d/%d · amount %d · date %d · category %d/%d · failed %d · %.1fs per email",
-			st.ID, score.purchase, len(msgs), score.amount, score.date, score.category, score.categorized, score.failed, perEmail.Seconds())
+		t.Logf("%-8s %s purchase %d/%d · amount %d · date %d · category %d/%d · failed %d · %.1fs per email",
+			st.ID, model, score.purchase, len(msgs), score.amount, score.date, score.category, score.categorized, score.failed, perEmail.Seconds())
 	}
 }
 

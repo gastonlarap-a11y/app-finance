@@ -1020,4 +1020,8 @@ bank alerts, merchant receipts, Mercado Pago — into inbox items, with the AI o
   found, right amount, date (±1 day), category (only where the person set one) and seconds per
   email. Read-only, on their computer:
   real emails never become repository fixtures (the repo is public). It decides the «Automático»
-  order and the local model to recommend.
+  order and the local model to recommend (`_ENGINES` and `_MODEL` narrow a run). First run
+  (2026-12, 14 emails): Claude 14/14 at 1.5 s per email; Codex, Gemini and the local
+  `gemma4:e4b` 13/14 (2.1, 2.7 and 2.0 s; a 27B local model reads the same at ~20 s), the miss
+  being a transfer to a person the person counted as spending — a call for their hints, not a
+  misreading. Order kept: Claude → Codex → Gemini → local; `gemma4:e4b` stays the recommended model.
