@@ -573,6 +573,12 @@ function validImportDate(s: string): boolean {
   return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d
 }
 
+// BankFacts is what a bank item tells about a purchase (applyBankFacts).
+type BankFacts = Pick<
+  ImportItem,
+  'date' | 'description' | 'amount' | 'currency' | 'installmentsTotal' | 'installmentAmount' | 'firstPeriod' | 'installmentNumber'
+>
+
 interface StagedItem {
   source: string
   issuer: string
@@ -1507,7 +1513,8 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
   // sightingFinder mirrors Go's sightingsNear + find: the earlier item that
   // looks like the same bank movement as a pending one, imported from another
   // format or under another bank label — same kind, currency and amount, a day
-  // apart at most, named alike or with the same bank reference; the oldest wins.
+  // apart at most, named alike or with the same bank reference (or two emails
+  // from different senders: emailTwins); the oldest wins.
   function sightingFinder(items: ImportItem[]): (item: ImportItem) => ImportItem | null {
     const pending = items.filter((it) => it.status === ImportPendiente).map((it) => it.date)
     if (pending.length === 0) return () => null
@@ -1530,6 +1537,8 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         if (o.source === item.source && o.issuer === item.issuer) continue
         if (Math.abs(dayNumber(o.date) - day) > duplicateItemDays) continue
         if (namesMatch(o.description, item.description) || (o.reference !== '' && o.reference === item.reference)) return o
+        // Two emails from different senders (a store's receipt, the bank's alert) name one purchase differently.
+        if (o.source === ImportSourceEmail && item.source === ImportSourceEmail && o.issuer !== item.issuer) return o
       }
       return null
     }
@@ -1627,6 +1636,9 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         match.id,
         uid(),
       ])
+    }
+    if (match.status === ImportConfirmado && match.expenseId != null && item.source !== ImportSourceEmail) {
+      completeWithStatement(item, match.expenseId)
     }
     return { matchedItemId: match.id, statementLineId: item.statementLineId }
   }
@@ -1873,9 +1885,20 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     return lastPaid === 0 || (lastPaid <= total && insts[0]?.period === first)
   }
 
-  // mergeIntoExpense mirrors Go: the bank's date, amount and billing month, the
-  // user's words; paid cuotas never move. Confirms the item into the expense.
+  // mergeIntoExpense mirrors Go: applyBankFacts, then confirms the item into the expense.
   function mergeIntoExpense(item: ImportItem, ex: Expense, cutoff: CardCutoff): void {
+    applyBankFacts(item, ex, cutoff)
+    db.exec('UPDATE import_items SET status = ?, expense_id = ? WHERE id = ? AND user_id = ?', [
+      ImportConfirmado,
+      ex.id,
+      item.id,
+      uid(),
+    ])
+  }
+
+  // applyBankFacts mirrors Go: the bank's date, descriptor, amount and billing
+  // month (on ex's card), the user's words; paid cuotas never move.
+  function applyBankFacts(item: BankFacts, ex: Expense, cutoff: CardCutoff): void {
     const date = parseDate(item.date)
     if (!date) throw new Error('item date: ' + item.date)
     let kind = ex.kind
@@ -1904,9 +1927,9 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       placement = { before: first, after: first } // the plan stays exactly as the user has it
     }
     db.exec(
-      `UPDATE expenses SET date = ?, bank_description = ?, kind = ?, installment_amount = ?, installments_total = ?
+      `UPDATE expenses SET date = ?, bank_description = ?, card_id = ?, kind = ?, installment_amount = ?, installments_total = ?
        WHERE id = ? AND user_id = ?`,
-      [date.iso, item.description, kind, amount.toString(), total, ex.id, uid()],
+      [date.iso, item.description, ex.cardId, kind, amount.toString(), total, ex.id, uid()],
     )
     const merged: ValidatedExpense = {
       date, description: ex.description, category: ex.category, merchant: ex.merchant, cardId: ex.cardId,
@@ -1922,17 +1945,27 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         [StatusPagado, nowIso(), ex.id, uid(), item.installmentNumber, StatusPendiente],
       )
     }
-    db.exec('UPDATE import_items SET status = ?, expense_id = ? WHERE id = ? AND user_id = ?', [
-      ImportConfirmado,
-      ex.id,
-      item.id,
-      uid(),
-    ])
+  }
+
+  // completeWithStatement mirrors Go: the expense an email already became takes
+  // the facts of the statement or cartola line that reconciles with that email
+  // (bank wins on date, amount, cuotas and month; a card-less expense takes the
+  // statement's card). An expense in the trash is left alone.
+  function completeWithStatement(item: StagedItem, expenseId: number): void {
+    if (item.kind !== ImportKindExpense) return
+    const row = db.query('SELECT * FROM expenses WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [expenseId, uid()])[0]
+    if (!row) return
+    let ex = rowToExpense(row)
+    if (ex.cardId == null && item.cardLastDigits !== '') {
+      const card = cardByDigits(item.cardLastDigits)
+      if (card) ex = { ...ex, cardId: card.id }
+    }
+    applyBankFacts({ ...item, amount: item.amount.toString() }, ex, cutoffOfExpense(ex))
   }
 
   // bankRounded mirrors Go: the expense follows a CLP bank item's own plan
   // (same cuota count and cuota), so the item's amount is the plan's total.
-  function bankRounded(item: ImportItem, total: number, cuota: Money): boolean {
+  function bankRounded(item: BankFacts, total: number, cuota: Money): boolean {
     if (item.currency !== 'CLP' || item.installmentAmount === '' || total < 2 || total !== item.installmentsTotal) {
       return false
     }
@@ -2396,6 +2429,12 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       db.exec('UPDATE card_statement_lines SET installment_id = ? WHERE id = ?', [instId, l.id])
       if (linked || claimed.has(expenseId)) {
         out.linkedInstallments++
+        // An expense born from an email learns the bank's descriptor from its first statement line.
+        db.exec("UPDATE expenses SET bank_description = ? WHERE id = ? AND user_id = ? AND bank_description = ''", [
+          l.description,
+          expenseId,
+          uid(),
+        ])
         return { done: true, target: null }
       }
       return { done: false, target: expenseId } // a cuota of an expense entered by hand
@@ -2884,6 +2923,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         remainingCount: 0,
         tags: [],
         references: [],
+        fromEmail: false,
       })
     }
     return out
@@ -2990,15 +3030,16 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
   }
 
   // expenseReferencesSQL mirrors the Go query (reference.go): (expense_id,
-  // reference) from the inbox item an expense was confirmed from, the statement
-  // lines that billed its cuotas and the later lines that reported it again.
+  // reference) from the inbox item an expense was confirmed from (not an email:
+  // its reference is a Message-ID), the statement lines that billed its cuotas,
+  // the later lines that reported it again and the items reconciled with it.
   // `cond` is a condition on the expense id column (ii.expense_id /
   // i.expense_id); every "?" is uid followed by that condition's arguments.
   function expenseReferencesSQL(condItem: string, condInst: string): string {
     return `
       SELECT ii.expense_id AS expense_id, ii.reference AS reference
         FROM import_items AS ii
-        WHERE ii.user_id = ? AND ii.expense_id IS NOT NULL AND ii.reference <> '' AND ${condItem}
+        WHERE ii.user_id = ? AND ii.expense_id IS NOT NULL AND ii.reference <> '' AND ii.source <> 'email' AND ${condItem}
       UNION
       SELECT i.expense_id, l.reference
         FROM card_statement_lines AS l JOIN installments AS i ON i.id = l.installment_id
@@ -3006,7 +3047,11 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       UNION
       SELECT ii.expense_id, l.reference
         FROM card_statement_lines AS l JOIN import_items AS ii ON ii.id = l.import_item_id
-        WHERE l.user_id = ? AND ii.user_id = l.user_id AND ii.expense_id IS NOT NULL AND l.reference <> '' AND ${condItem}`
+        WHERE l.user_id = ? AND ii.user_id = l.user_id AND ii.expense_id IS NOT NULL AND l.reference <> '' AND ${condItem}
+      UNION
+      SELECT ii.expense_id, st.reference
+        FROM import_items AS st JOIN import_items AS ii ON ii.id = st.matched_item_id
+        WHERE st.user_id = ? AND ii.user_id = st.user_id AND ii.expense_id IS NOT NULL AND st.reference <> '' AND ${condItem}`
   }
 
   // referencesByExpense maps each of the given expenses to its reference codes, sorted.
@@ -3018,11 +3063,24 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
     const sql =
       expenseReferencesSQL(`ii.expense_id IN (${list})`, `i.expense_id IN (${list})`) +
       ' ORDER BY expense_id, reference'
-    for (const r of db.query(sql, [uid(), ...unique, uid(), ...unique, uid(), ...unique])) {
+    for (const r of db.query(sql, [uid(), ...unique, uid(), ...unique, uid(), ...unique, uid(), ...unique])) {
       const id = asNumber(r.expense_id)
       out.set(id, [...(out.get(id) ?? []), asString(r.reference)])
     }
     return out
+  }
+
+  // fromEmail: which of the given expenses a purchase email confirmed or completed on its own
+  // (a confirmed email item points at them; the desktop's mail reader, synced here).
+  function fromEmail(ids: readonly number[]): Set<number> {
+    const unique = [...new Set(ids)]
+    if (unique.length === 0) return new Set()
+    const rows = db.query(
+      `SELECT DISTINCT expense_id FROM import_items
+       WHERE user_id = ? AND source = ? AND status = ? AND expense_id IN (${unique.map(() => '?').join(', ')})`,
+      [uid(), ImportSourceEmail, ImportConfirmado, ...unique],
+    )
+    return new Set(rows.map((r) => asNumber(r.expense_id)))
   }
 
   // ---------- refunds (mirror backend/finance/refund.go) ----------
@@ -3130,6 +3188,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       remainingCount: 0,
       tags: [],
       references: [],
+      fromEmail: false,
     }
   }
 
@@ -4729,6 +4788,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
       const exById = expenseMapActive(insts.map((i) => i.expenseId))
       const tagsOf = tagsByExpense(insts.map((i) => i.expenseId))
       const refsOf = referencesByExpense(insts.map((i) => i.expenseId))
+      const emailOf = fromEmail(insts.map((i) => i.expenseId))
       const progressOf = cuotaProgressAt(period, insts)
 
       let extras = Money.zero()
@@ -4779,6 +4839,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
           remainingCount: progressOf.get(inst.expenseId)?.remainingCount ?? 0,
           tags: tagsOf.get(inst.expenseId) ?? [],
           references: refsOf.get(inst.expenseId) ?? [],
+          fromEmail: emailOf.has(inst.expenseId),
         }
         let cat = uncategorized
         if (ex) {
@@ -5433,7 +5494,7 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
             ` OR fold(bank_description) LIKE fold(?) ESCAPE '\\' OR fold(note) LIKE fold(?) ESCAPE '\\'` +
             ` OR id IN (SELECT expense_id FROM (${refs}) WHERE reference LIKE ? ESCAPE '\\'))`,
         )
-        params.push(pattern, pattern, pattern, pattern, uid(), uid(), uid(), pattern)
+        params.push(pattern, pattern, pattern, pattern, uid(), uid(), uid(), uid(), pattern)
       }
       const category = f.category.trim()
       if (category === uncategorized) {

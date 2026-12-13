@@ -23,8 +23,8 @@ paths:
   quit). Release asset names/zip flags and key rotation: `release` skill.
 - **Shared packages** under `backend/shared/`: `config`, `prefs` (user prefs that override config),
   `db`, `logger`, `errors.go` (`AppError`), `windowstate`, `background` (goroutine pool), `backup`,
-  `drive`, `types` (Decimal). The `settings` domain owns DB-folder selection, Google Drive OAuth
-  and backup-on-close (backup runs in `main.go`'s `OnShutdown`). The OAuth client is never in git:
+  `drive`, `types` (Decimal), `ai` (installed AI CLIs / local Ollama, desktop only: ARCHITECTURE
+  §23). The `settings` domain owns DB-folder selection, Google Drive OAuth and backup-on-close (backup runs in `main.go`'s `OnShutdown`). The OAuth client is never in git:
   local builds read the gitignored `backend/shared/drive/credentials.local.go`; the release workflow
   generates it from the `GOOGLE_OAUTH_CLIENT_ID`/`_SECRET` repository secrets.
 - **Build tooling**: `wails3 dev`/`wails3 build` read `build/config.yml` and drive the root

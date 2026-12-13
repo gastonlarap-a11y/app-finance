@@ -142,6 +142,7 @@ export default defineConfig(({ mode }) => {
               { find: '@/services/settings', replacement: path.resolve(import.meta.dirname,'./src/services/web/settings.ts') },
               { find: '@/services/diagnostics', replacement: path.resolve(import.meta.dirname,'./src/services/web/diagnostics.ts') },
               { find: '@/services/reports', replacement: path.resolve(import.meta.dirname,'./src/services/web/reports.ts') },
+              { find: '@/services/mailsync', replacement: path.resolve(import.meta.dirname,'./src/services/web/mailsync.ts') },
               { find: '@/services/updates', replacement: path.resolve(import.meta.dirname,'./src/services/web/updates.ts') },
             ]
           : []),

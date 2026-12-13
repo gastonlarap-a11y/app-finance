@@ -539,6 +539,12 @@ func (s *FinanceService) placePurchase(
 		}
 		if linked || claimed[inst.ExpenseID] {
 			out.LinkedInstallments++
+			// An expense born from an email learns the bank's descriptor from
+			// its first statement line.
+			if _, err := tx.NewUpdate().Model((*Expense)(nil)).Set("bank_description = ?", l.Description).
+				Where("id = ? AND user_id = ? AND bank_description = ''", inst.ExpenseID, uid).Exec(ctx); err != nil {
+				return 0, false, fmt.Errorf("recording the bank descriptor: %w", err)
+			}
 			return 0, true, nil
 		}
 		return inst.ExpenseID, false, nil // a cuota of an expense entered by hand

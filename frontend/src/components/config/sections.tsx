@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CloudUpload, CreditCard, Landmark, Palette, RefreshCw, Shapes, Store, Tag, Trash, Users, WandSparkles, type LucideIcon } from 'lucide-react'
+import { CloudUpload, CreditCard, Landmark, Mail, Palette, RefreshCw, Shapes, Store, Tag, Trash, Users, WandSparkles, type LucideIcon } from 'lucide-react'
 import { IS_WEB } from '@/lib/platform'
 import { CONFIG_SECTIONS, DESKTOP_ONLY_SECTIONS, type ConfigSection } from '@/lib/route'
 import { AccountsSettings } from '../Accounts'
@@ -12,6 +12,7 @@ import { TrashView } from '../TrashView'
 import { UpdatesSettings } from '../UpdateNotice'
 import { AppearanceSettings } from './AppearanceSettings'
 import { ImportRulesSettings } from './ImportRulesSettings'
+import { MailSettings } from './MailSettings'
 import { ProfilesSettings } from './ProfilesSettings'
 
 export type ConfigGroup = 'Finanzas' | 'Datos' | 'App'
@@ -63,6 +64,13 @@ const SECTIONS: Record<ConfigSection, SectionDef> = {
     description: 'Comercio y categoría que se completan solos',
     icon: WandSparkles,
     render: () => <ImportRulesSettings />,
+  },
+  correo: {
+    group: 'Finanzas',
+    label: 'Correo e IA',
+    description: 'Gastos que llegan solos desde tus correos de compra',
+    icon: Mail,
+    render: () => <MailSettings />,
   },
   respaldo: {
     group: 'Datos',

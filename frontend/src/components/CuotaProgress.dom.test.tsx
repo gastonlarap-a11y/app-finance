@@ -34,6 +34,7 @@ const cuota = (over: Partial<Movimiento>): Movimiento => ({
   remainingCount: 9,
   tags: [],
   references: [],
+  fromEmail: false,
   ...over,
 })
 

@@ -12,6 +12,7 @@ import type { ImportSource, ImportStatus } from '@/services/contract'
 import { useInvalidate, useVersion } from '@/atoms/refresh'
 import type { ImportTab } from '@/lib/route'
 import { navigate } from '@/lib/useRoute'
+import { IS_WEB } from '@/lib/platform'
 import { CardStatementsSection } from './CardStatements'
 import { Link } from './Link'
 import { errMsg, failed } from '@/lib/result'
@@ -48,7 +49,9 @@ const STATUSES = [
 ] as const satisfies readonly { value: ImportStatus; label: string }[]
 
 const EMPTY_TEXT: Record<ImportStatus, string> = {
-  pendiente: 'Aparecen aquí al importar un estado de cuenta en PDF o una cartola.',
+  pendiente: IS_WEB
+    ? 'Aparecen aquí al importar un estado de cuenta en PDF o una cartola.'
+    : 'Aparecen aquí al importar un estado de cuenta en PDF o una cartola, y las compras de tus correos que conviene revisar (Configuración › Correo e IA).',
   conciliado:
     'Aún no hay movimientos conciliados: son los que el banco informó dos veces (el pago de la tarjeta en la cartola y en el estado de cuenta).',
   confirmado: 'Aún no confirmas movimientos. Al confirmarlos se convierten en gastos del mes.',
@@ -57,7 +60,7 @@ const EMPTY_TEXT: Record<ImportStatus, string> = {
 
 // Every source has a label (the compiler checks it against ImportSource).
 const SOURCE_LABEL: Record<ImportSource, string> = {
-  email: 'Correo', // legacy items from the removed mail sync (still shown, never produced)
+  email: 'Correo', // a purchase email read by the desktop's AI (Configuración › Correo e IA)
   pdf_account: 'Cartola',
   pdf_card: 'Estado de cuenta TC',
   csv: 'Cartola CSV',
