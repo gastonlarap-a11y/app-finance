@@ -26,6 +26,10 @@ Stack:
   the in-memory active-user `Session`, and soft-delete/restore of profiles.
 - **`settings`** (`backend/settings/`) — DB-folder selection, Google Drive connect/disconnect, OAuth
   client config, backup-on-close, and `BackupNow`. Drives Configuración › Respaldo y Google Drive.
+  `OpenFolder(datos|respaldos|registros|correo)` shows one of the app's folders in Finder/Explorer
+  (Wails `Env.OpenFileManager`; the database file selected in its folder, never a missing DB
+  folder recreated): the «Abrir carpeta» buttons of Respaldo, Base de datos, Actualizaciones and
+  Correo e IA (`components/OpenFolderButton.tsx`).
 - **`updates`** (`backend/updates/`, desktop only) — in-app updates from GitHub Releases (see §19).
 - **`reminders`** (`backend/reminders/`, desktop only, no bound methods) — native due-date
   notifications (see "Due dates and reminders" in §4).

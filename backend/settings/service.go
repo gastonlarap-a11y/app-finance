@@ -31,24 +31,30 @@ type Service struct {
 	// afterRestore re-reads what other services keep in memory from the
 	// database (the active profile), once a restore replaced it.
 	afterRestore func(ctx context.Context)
+	// mailDir is where the purchase-email settings live (mailsync's Store).
+	mailDir string
+	// reveal shows a path in the system file manager (Finder, Explorer), selecting it when it is
+	// a file; tests replace it.
+	reveal func(path string, selectFile bool) error
 }
 
 func NewService(appName string, db *bun.DB, cfg *config.Config, dm *drive.Manager, runner *backup.Runner,
-	afterRestore func(ctx context.Context),
+	afterRestore func(ctx context.Context), mailDir string,
 ) *Service {
-	return &Service{appName: appName, db: db, cfg: cfg, drive: dm, runner: runner, afterRestore: afterRestore}
+	return &Service{
+		appName: appName, db: db, cfg: cfg, drive: dm, runner: runner, afterRestore: afterRestore, mailDir: mailDir,
+		reveal: func(path string, selectFile bool) error {
+			return application.Get().Env.OpenFileManager(path, selectFile)
+		},
+	}
 }
 
 func (s *Service) ServiceName() string { return "SettingsService" }
 
 func (s *Service) GetState(ctx context.Context) StateResult {
 	p := prefs.Load(s.appName)
-	dbFolder := p.DBFolder
-	if dbFolder == "" {
-		dbFolder = s.cfg.DataDirEffective()
-	}
 	return StateResult{Data: &State{
-		DBFolder:           dbFolder,
+		DBFolder:           s.dbFolder(),
 		BackupLocalDir:     s.cfg.BackupLocalDirResolved(),
 		DriveConnected:     s.drive.IsConnected(),
 		DriveEmail:         p.DriveEmail,
@@ -285,4 +291,57 @@ func restoreError(err error) *shared.AppError {
 	default:
 		return shared.NewError(shared.ErrInternal, err.Error())
 	}
+}
+
+// The app's folders the settings screen can open in the system file manager.
+const (
+	FolderData    = "datos"     // the database file, selected in its folder
+	FolderBackups = "respaldos" // the local backup copies
+	FolderLogs    = "registros" // the rotated log files
+	FolderMail    = "correo"    // the purchase-email settings
+)
+
+// OpenFolder shows one of the app's folders in Finder or Explorer. The database is shown
+// selected in its folder; a folder the app writes on its own (backups, logs, mail) is created
+// first when nothing was written there yet, but a missing database folder is reported, never
+// recreated empty.
+func (s *Service) OpenFolder(_ context.Context, which string) OpResult {
+	var dir string
+	switch which {
+	case FolderData:
+		dbPath := filepath.Join(s.dbFolder(), s.cfg.DBFilename)
+		if _, err := os.Stat(dbPath); err != nil {
+			return OpResult{Error: shared.NewError(shared.ErrNotFound, "no se encuentra la base de datos en "+s.dbFolder())}
+		}
+		if err := s.reveal(dbPath, true); err != nil {
+			return OpResult{Error: shared.NewError(shared.ErrInternal, "no se pudo abrir la carpeta: "+err.Error())}
+		}
+		return OpResult{}
+	case FolderBackups:
+		dir = s.cfg.BackupLocalDirResolved()
+	case FolderLogs:
+		dir = s.cfg.LogDir()
+	case FolderMail:
+		dir = s.mailDir
+	default:
+		return OpResult{Error: shared.NewError(shared.ErrValidation, "carpeta desconocida: "+which)}
+	}
+	if dir == "" {
+		return OpResult{Error: shared.NewError(shared.ErrNotFound, "esta carpeta no existe en este computador")}
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return OpResult{Error: shared.NewError(shared.ErrInternal, "no se pudo crear la carpeta: "+err.Error())}
+	}
+	if err := s.reveal(dir, false); err != nil {
+		return OpResult{Error: shared.NewError(shared.ErrInternal, "no se pudo abrir la carpeta: "+err.Error())}
+	}
+	return OpResult{}
+}
+
+// dbFolder is the folder holding the database: the one chosen in the settings, else the default.
+func (s *Service) dbFolder() string {
+	if p := prefs.Load(s.appName); p.DBFolder != "" {
+		return p.DBFolder
+	}
+	return s.cfg.DataDirEffective()
 }

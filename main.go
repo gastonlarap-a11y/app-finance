@@ -149,7 +149,8 @@ func main() {
 	afterRestore := func(ctx context.Context) {
 		session.SetActive(users.ResolveActiveID(ctx, bdb, prefs.Load(appName).ActiveUserID))
 	}
-	settingsSvc := settings.NewService(appName, bdb, cfg, driveMgr, backupRunner, afterRestore)
+	mailDir := filepath.Join(prefs.Dir(appName), "mail") // the purchase-email settings (mailsync)
+	settingsSvc := settings.NewService(appName, bdb, cfg, driveMgr, backupRunner, afterRestore, mailDir)
 
 	version, err := updates.VersionFromConfig(buildConfig)
 	if err != nil {
@@ -183,7 +184,7 @@ func main() {
 		application.NewService(reminders.NewService(financeSvc, appName)),
 		// Reads the profile's mail with the AI installed on this computer (desktop only).
 		application.NewService(mailsync.NewService(bdb, session,
-			mailsync.NewStore(filepath.Join(prefs.Dir(appName), "mail")), ai.NewRegistry(),
+			mailsync.NewStore(mailDir), ai.NewRegistry(),
 			func(name string, data any) { application.Get().Event.Emit(name, data) })),
 		application.NewService(diagnostics.NewDiagnosticsService()),
 		application.NewService(reports.NewReportsService()),

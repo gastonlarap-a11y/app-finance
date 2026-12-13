@@ -7,6 +7,7 @@ import { notify } from '@/lib/notify'
 import { useQuery } from '@/lib/useQuery'
 import { Button, Callout, ConfirmAction, Field, QueryError, Section, SkeletonRows, Switch, inputCls } from './ui'
 import { RestoreBackup } from './RestoreBackup'
+import { OpenFolderButton } from './OpenFolderButton'
 
 // On the web build the whole desktop surface (DB folder, Google Drive) is
 // native-only; the backup section becomes the export/import view instead.
@@ -139,9 +140,12 @@ function DesktopBackupSettings() {
             <p className="text-xs text-fg-subtle">
               Último respaldo: <span className="text-fg-muted">{lastBackup}</span> · Copia local en <code className="font-mono">{state.backupLocalDir}</code>
             </p>
-            <Button icon={CloudUpload} onClick={() => void backupNow()} loading={backingUp}>
-              Respaldar ahora
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <OpenFolderButton which="respaldos">Abrir respaldos</OpenFolderButton>
+              <Button icon={CloudUpload} onClick={() => void backupNow()} loading={backingUp}>
+                Respaldar ahora
+              </Button>
+            </div>
           </div>
         </div>
         <div className="mt-6 border-t border-line pt-5">
@@ -221,6 +225,7 @@ function DesktopBackupSettings() {
           <code className="min-w-0 flex-1 truncate rounded-lg bg-sunken px-3 py-2 font-mono text-sm text-fg ring-1 ring-inset ring-line">
             {state.dbFolder}
           </code>
+          <OpenFolderButton which="datos" />
           <Button variant="secondary" icon={FolderOpen} onClick={() => void changeDBFolder()}>
             Cambiar carpeta
           </Button>
