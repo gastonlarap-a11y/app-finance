@@ -318,6 +318,7 @@ export interface Movimiento {
   remainingCount: number
   tags: string[] // tags of the expense behind a cuota
   references: string[] // the bank's codes for that expense, one per statement that reported it
+  fromEmail: boolean // a purchase email added or completed that expense on its own (desktop mail reader)
 }
 
 export interface CategoryTotal {
@@ -1263,6 +1264,118 @@ export interface SettingsServiceContract {
   DownloadDriveBackup(): Promise<ChooseFolderResult>
   InspectBackup(path: string): Promise<InspectResult>
   RestoreBackup(path: string): Promise<RestoreResult>
+}
+
+// ---------- purchase emails read by the installed AI (desktop-native: a browser cannot open IMAP
+// nor run a CLI; backend/mailsync + backend/shared/ai) ----------
+
+// Engine ids, states and failure kinds travel as plain strings (Go named string types).
+export type EngineId = 'claude' | 'codex' | 'gemini' | 'ollama'
+export type EngineChoice = EngineId | 'auto'
+
+// One AI engine as this computer has it.
+export interface EngineStatus {
+  id: string // EngineId
+  label: string
+  state: string // ready | not_installed | signed_out | server_down | no_model
+  version: string
+  path: string // the binary found, or Ollama's endpoint
+  detail: string
+  models: string[] | null // Ollama's pulled models
+  local: boolean // the text never leaves this computer
+}
+
+export type EnginesResult = { data: EngineStatus[] | null; error?: AppError | null }
+
+// The outcome of reading the built-in sample email with one engine.
+export interface EngineTest {
+  engine: string
+  millis: number
+  purchase: boolean
+  amount: string
+  merchant: string
+  date: string
+  category: string
+  correct: boolean // the sample's known answer came back
+  errorKind?: string // why the engine could not read it
+}
+
+export type EngineTestResult = Result<EngineTest>
+
+// What the settings form saves. An empty password keeps the stored one.
+export interface MailAccountInput {
+  host: string // '' = Gmail
+  port: number // 0 = 993
+  username: string
+  password: string
+  folder: string // '' = INBOX
+  startDate: string // YYYY-MM-DD
+  autoSync: boolean
+  readAll: boolean // send every new email to the AI, not only the ones that look like purchases
+  reviewAll: boolean // leave every purchase in the inbox
+  extra: string // extra words or senders that mark a purchase email
+  engine: string // EngineChoice
+  model: string
+  localOnly: boolean
+  fallback: boolean
+}
+
+// One read of the mailbox and what became of its emails.
+export interface MailSyncSummary {
+  messages: number
+  skipped: number
+  read: number
+  purchases: number
+  unreadable: number
+  confirmed: number // became expenses on their own
+  merged: number // completed an expense entered by hand
+  pending: number // left in the inbox
+  duplicates: number
+  reconciled: number
+}
+
+export interface MailState {
+  configured: boolean
+  hasPassword: boolean
+  host: string
+  port: number
+  username: string
+  folder: string
+  startDate: string
+  autoSync: boolean
+  readAll: boolean
+  reviewAll: boolean
+  extra: string
+  engine: string
+  model: string
+  localOnly: boolean
+  fallback: boolean
+  syncing: boolean
+  lastSyncedAt: string | null // RFC3339
+  lastError: string
+  lastEngine: string
+  last: MailSyncSummary
+}
+
+export type MailStateResult = Result<MailState>
+
+// Payload of the event emitted after every read.
+export interface MailSyncEvent {
+  userId: number
+  engine?: string
+  summary?: MailSyncSummary | null
+  error?: string
+}
+
+export interface MailSyncServiceContract {
+  GetMailState(): Promise<MailStateResult>
+  SaveMailAccount(input: MailAccountInput): Promise<OpResult>
+  TestMailConnection(): Promise<OpResult>
+  SyncNow(): Promise<OpResult>
+  ResyncMailFrom(since: string): Promise<OpResult>
+  DisconnectMail(): Promise<OpResult>
+  ListAIEngines(): Promise<EnginesResult>
+  TestAIEngine(engine: string, model: string): Promise<EngineTestResult>
 }
 
 // ---------- app updates (desktop-native; the PWA updates itself through its service worker) ----------

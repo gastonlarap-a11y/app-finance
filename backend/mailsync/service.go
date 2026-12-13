@@ -34,6 +34,9 @@ import (
 // EventSyncDone is emitted to the frontend after every read (SyncEvent payload).
 const EventSyncDone = "mailsync:done"
 
+// Registered so the binding generator emits its name and payload type for the frontend.
+func init() { application.RegisterEvent[SyncEvent](EventSyncDone) }
+
 const (
 	autoSyncEvery = 30 * time.Minute
 	// firstAutoSync lets the window open before the first network round-trip.

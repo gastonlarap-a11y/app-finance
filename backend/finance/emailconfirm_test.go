@@ -67,8 +67,8 @@ func TestEmailPurchaseConfirmsItself(t *testing.T) {
 		ex.CardID == nil || *ex.CardID != card.Data.ID || ex.Date.UTC().Format(dateLayout) != "2026-08-12" {
 		t.Fatalf("expense = %+v", ex)
 	}
-	if mv := movimientoOf(t, s, "2026-08", ex.ID); len(mv.References) != 0 {
-		t.Fatalf("references = %v: an email's Message-ID is no bank code", mv.References)
+	if mv := movimientoOf(t, s, "2026-08", ex.ID); len(mv.References) != 0 || !mv.FromEmail {
+		t.Fatalf("movimiento = %+v: want it marked from email, and the Message-ID is no bank code", mv)
 	}
 	if n := len(mustList(t, s, ImportPendiente)); n != 0 {
 		t.Fatalf("pending = %d, want none", n)
@@ -165,6 +165,9 @@ func TestEmailCompletesTheExpenseEnteredByHand(t *testing.T) {
 		t.Fatalf("stage = %+v, want merged into the expense typed by hand", st)
 	}
 	ex := onlyExpense(t, s)
+	if !movimientoOf(t, s, "2026-08", ex.ID).FromEmail {
+		t.Fatal("a hand-typed expense completed by an email should be marked from email")
+	}
 	if ex.ID != manual.Data.ID || ex.Description != "Remedios" || ex.BankDescription != "FARMACIA DEL BARRIO" ||
 		ex.Date.UTC().Format(dateLayout) != "2026-08-12" || ex.CardID == nil || *ex.CardID != card.Data.ID {
 		t.Fatalf("expense = %+v, want the user's words, the alert's date and card", ex)
@@ -262,7 +265,25 @@ func TestStageEmailIsPerProfile(t *testing.T) {
 	if st.Confirmed != 1 || st.Merged != 0 {
 		t.Fatalf("stage = %+v, want a new expense for profile 1, not a merge into profile 2's", st)
 	}
+	// Profile 2's expense is not marked from email by profile 1's item.
+	var ajeno Expense
+	if err := s.db.NewSelect().Model(&ajeno).Where("user_id = 2").Scan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.fromEmail(ctx, 2, []int64{ajeno.ID}); err != nil || got[ajeno.ID] {
+		t.Fatalf("fromEmail(profile 2) = %v, %v", got, err)
+	}
 	if names, err := CategoryNames(ctx, s.db, 2); err != nil || len(names) != 0 {
 		t.Fatalf("profile 2's categories = %v, %v; want none of profile 1's", names, err)
+	}
+}
+
+func TestHandTypedExpenseIsNotMarkedFromEmail(t *testing.T) {
+	ctx := t.Context()
+	s := newTestService(t)
+	r := s.CreateExpense(ctx, "2026-08-10", "Pan", "", "", nil, KindUnico, "1500", 1)
+	mustOK(t, "CreateExpense", r.Error)
+	if movimientoOf(t, s, "2026-08", r.Data.ID).FromEmail {
+		t.Fatal("an expense typed by hand is not from email")
 	}
 }
