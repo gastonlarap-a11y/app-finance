@@ -4,6 +4,7 @@ import { useVersion } from '@/atoms/refresh'
 import { useQuery } from '@/lib/useQuery'
 import { formatCLP, formatDate, todayISO } from '@/lib/format'
 import { Callout } from './ui'
+import { Link } from './Link'
 
 // How far ahead the banner looks (the desktop notification looks 3 days).
 const BANNER_DAYS = 7
@@ -48,7 +49,10 @@ export function DuesBanner() {
             <li key={`${d.kind}-${d.refId}-${d.period}`} className="flex flex-wrap items-center justify-between gap-x-3">
               <span className="inline-flex flex-wrap items-center gap-x-1.5">
                 <Icon aria-hidden="true" className="size-3.5 text-fg-muted" />
-                <strong className="font-medium">{d.label}</strong>
+                {/* Opens the month it bills, where it is marked as paid. */}
+                <Link to={{ page: 'resumen', mes: d.period }} className="font-medium text-fg underline underline-offset-2 hover:text-accent-fg">
+                  {d.label}
+                </Link>
                 <span className="text-fg-muted">· {dueWhen(d.dueDate, today)}</span>
               </span>
               <span className={`tabular-nums ${d.overdue ? 'font-semibold text-negative-fg' : ''}`}>{formatCLP(d.amount)}</span>

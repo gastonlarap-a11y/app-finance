@@ -18,7 +18,9 @@ Cada pantalla tiene su URL (`#/resumen`, `#/config/tarjetas`…) y la app reabre
 - **Resumen del mes**: sueldo del mes (el sueldo base se repite solo como «esperado» hasta que lo confirmas),
   ingresos extra y tabla de movimientos que combina cuotas de tarjeta de crédito (cada una dice cuánto llevas y
   cuánto falta) y gastos fijos recurrentes; totales en vivo (disponible, gastos, balance, ¿alcanza?), cupo de
-  tarjetas y saldo de cuentas.
+  tarjetas y saldo de cuentas. Los movimientos se filtran por texto, categoría, tarjeta, estado, tipo y
+  origen (desde correo), con el conteo y la suma de lo filtrado; «Por categoría» muestra el % del gasto,
+  incluye las categorías con presupuesto aún sin gasto, y un clic en una categoría filtra la tabla.
 - **Importar**: estados de cuenta de tarjeta en PDF (Itaú, Banco de Chile, Cencosud Scotiabank y CMR
   Falabella), la cartola de Itaú en PDF y cartolas de cualquier banco en CSV. Todo llega a una bandeja
   donde confirmas cada movimiento antes de que cuente.
