@@ -44,6 +44,9 @@ import type {
   FixedExpenseView,
   CashFlowMonth,
   CashFlowResult,
+  InstallmentPlan,
+  InstallmentPlansResult,
+  PlanMonth,
   ForecastMonth,
   ForecastResult,
   VariableEstimate,
@@ -5847,6 +5850,68 @@ export function createFinanceService(db: SqlDb, session: ActiveSession): Finance
         }
       })
       return { data: { months: out, variable, porCobrar: owed.toString(), porCobrarEn: owedIn } }
+    },
+
+    // ---------- installment plans (mirror backend/finance/plans.go) ----------
+
+    async ActiveInstallmentPlans(period: string): Promise<InstallmentPlansResult> {
+      if (!validPeriod(period)) return { error: invalidPeriodError() }
+      const insts = db
+        .query(
+          `SELECT inst.* FROM installments AS inst
+           JOIN expenses AS ex ON ex.id = inst.expense_id AND ex.deleted_at IS NULL
+           WHERE inst.user_id = ? AND inst.total > 1 AND inst.period > ?
+           ORDER BY inst.period ASC, inst.number ASC`,
+          [uid(), period],
+        )
+        .map(rowToInstallment)
+      type Acc = Omit<InstallmentPlan, 'remaining' | 'monthly'> & { remaining: Money; monthly: Money }
+      const byExpense = new Map<number, Acc>()
+      const byMonth = new Map<string, Money>()
+      let remaining = Money.zero()
+      let last = period
+      for (const inst of insts) {
+        let p = byExpense.get(inst.expenseId)
+        if (!p) {
+          // Ordered by month: the first one seen is the next cuota.
+          p = {
+            expenseId: inst.expenseId, description: '', merchant: '', category: '', cardId: null, cardName: '',
+            total: inst.total, remainingCount: 0, remaining: Money.zero(), monthly: Money.fromString(inst.amount), lastPeriod: '',
+          }
+          byExpense.set(inst.expenseId, p)
+        }
+        const amount = Money.fromString(inst.amount)
+        p.remainingCount++
+        p.remaining = p.remaining.add(amount)
+        if (inst.period > p.lastPeriod) p.lastPeriod = inst.period
+        byMonth.set(inst.period, (byMonth.get(inst.period) ?? Money.zero()).add(amount))
+        remaining = remaining.add(amount)
+        if (inst.period > last) last = inst.period
+      }
+      if (byExpense.size === 0) return { data: { plans: [], months: [], remaining: '0' } }
+
+      const ids = [...byExpense.keys()]
+      const cardByID = cardMapAll()
+      for (const ex of db
+        .query(`SELECT * FROM expenses WHERE user_id = ? AND id IN (${ids.map(() => '?').join(', ')})`, [uid(), ...ids])
+        .map(rowToExpense)) {
+        const p = byExpense.get(ex.id)
+        if (!p) continue
+        p.description = ex.description
+        p.merchant = ex.merchant
+        p.category = ex.category
+        p.cardId = ex.cardId
+        p.cardName = ex.cardId != null ? (cardByID.get(ex.cardId)?.name ?? '') : ''
+      }
+      const plans: InstallmentPlan[] = [...byExpense.values()]
+        .sort((a, b) => (a.lastPeriod !== b.lastPeriod ? (a.lastPeriod < b.lastPeriod ? -1 : 1) : a.expenseId - b.expenseId))
+        .map((p) => ({ ...p, remaining: p.remaining.toString(), monthly: p.monthly.toString() }))
+      // Every month up to the last cuota, a month with nothing billed at $0.
+      const months: PlanMonth[] = []
+      for (let m = addMonths(period, 1); m <= last; m = addMonths(m, 1)) {
+        months.push({ period: m, amount: (byMonth.get(m) ?? Money.zero()).toString() })
+      }
+      return { data: { plans, months, remaining: remaining.toString() } }
     },
 
     // ---------- spending trend ----------

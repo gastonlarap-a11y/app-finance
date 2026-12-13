@@ -22,7 +22,11 @@ const cash: CashFlow = {
 }
 
 vi.mock('@/services/finance', () => ({
-  FinanceService: { CashFlowForecast: () => Promise.resolve({ data: cash }) },
+  FinanceService: {
+    CashFlowForecast: () => Promise.resolve({ data: cash }),
+    ActiveInstallmentPlans: () => Promise.resolve({ data: { plans: [], months: [], remaining: '0' } }),
+    ListCards: () => Promise.resolve([]),
+  },
 }))
 
 describe('ForecastView', () => {

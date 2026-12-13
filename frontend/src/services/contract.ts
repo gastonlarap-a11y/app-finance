@@ -963,6 +963,35 @@ export interface CashFlow {
 }
 
 export type CashFlowResult = Result<CashFlow>
+
+// A purchase in cuotas still billing after a month (backend/finance/plans.go).
+// By month, not by paid status.
+export interface InstallmentPlan {
+  expenseId: number
+  description: string
+  merchant: string
+  category: string
+  cardId: number | null
+  cardName: string
+  total: number // cuotas of the plan
+  remainingCount: number // cuotas billed after the month
+  remaining: string // what those add up to
+  monthly: string // the next of them
+  lastPeriod: string // the month of its last cuota
+}
+
+export interface PlanMonth {
+  period: string
+  amount: string // what the plans bill that month
+}
+
+export interface InstallmentPlans {
+  plans: InstallmentPlan[] // the one ending first first
+  months: PlanMonth[] // every month from the next one to the last cuota
+  remaining: string
+}
+
+export type InstallmentPlansResult = Result<InstallmentPlans>
 export type ExpenseSearchResult = Result<ExpenseSearch>
 export type SavingsGoalResult = Result<SavingsGoal>
 export type SavingsContributionResult = Result<SavingsContribution>
@@ -1119,6 +1148,7 @@ export interface FinanceServiceContract {
   YearSummary(year: number): Promise<YearSummaryResult>
   CommitmentsForecast(fromPeriod: string, months: number): Promise<ForecastResult>
   CashFlowForecast(fromPeriod: string, months: number): Promise<CashFlowResult>
+  ActiveInstallmentPlans(period: string): Promise<InstallmentPlansResult>
 
   SetReconciliation(period: string, amount: string): Promise<ReconciliationResult>
   DeleteReconciliation(period: string): Promise<OpResult>

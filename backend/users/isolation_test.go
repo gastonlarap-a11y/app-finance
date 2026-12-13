@@ -354,6 +354,10 @@ func TestCrossUserWritesAndReads(t *testing.T) {
 	if tr := fin.SpendingTrend(ctx, period, 3); tr.Error != nil || !tr.Data.Current.IsZero() || len(tr.Data.Categories) != 0 {
 		t.Fatalf("Camila SpendingTrend = %+v, want empty", tr)
 	}
+	// From the earliest month: any of the other profile's cuotas would count.
+	if pl := fin.ActiveInstallmentPlans(ctx, "2000-01"); pl.Error != nil || len(pl.Data.Plans) != 0 || !pl.Data.Remaining.IsZero() {
+		t.Fatalf("Camila ActiveInstallmentPlans = %+v, want none", pl)
+	}
 	if goals, err := fin.ListSavingsGoals(ctx); err != nil || len(goals) != 0 {
 		t.Fatalf("Camila ListSavingsGoals = %+v (err %v), want none", goals, err)
 	}

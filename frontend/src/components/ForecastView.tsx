@@ -10,6 +10,7 @@ import { formatCLP, periodLabel } from '@/lib/format'
 import { Callout, QueryError, Section, SegmentedControl, Skeleton, StatCard, tbl } from './ui'
 import { ExportButton } from './ExportButton'
 import { ForecastChart } from './ForecastChart'
+import { InstallmentPlansPanel } from './InstallmentPlansPanel'
 import { exportBasename, forecastTable } from '@/lib/exportTables'
 
 const HORIZONS = [
@@ -179,6 +180,8 @@ export function ForecastView() {
           {anyEstimated && <span className="italic">Ingresos en cursiva: estimados con el último sueldo registrado.</span>}
         </div>
       </Section>
+
+      <InstallmentPlansPanel period={period} />
     </div>
   )
 }

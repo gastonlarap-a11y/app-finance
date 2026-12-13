@@ -39,7 +39,8 @@ Cada pantalla tiene su URL (`#/resumen`, `#/config/tarjetas`…) y la app reabre
   (igual que los montos de gastos fijos). El mes muestra lo gastado vs. el tope y avisa al excederlo.
 - **Proyección**: próximos 6/12/24 meses con lo ya comprometido (cuotas pendientes + gastos fijos)
   contra el sueldo (el base; sin sueldo base, el último conocido) → cuánto queda libre y el saldo
-  proyectado, con un gráfico del saldo mes a mes que marca los meses bajo cero.
+  proyectado, con un gráfico del saldo mes a mes que marca los meses bajo cero, y **cuotas en curso**:
+  cuánto queda por tarjeta y desde qué mes se libera cada una («desde marzo pagas $140.000 menos»).
 - **Buscar**: busca gastos en todo el historial por texto (descripción/comercio), categoría, tarjeta
   y rango de meses.
 - **Ahorro**: metas con monto y fecha objetivo; cada aporte sale del disponible del mes (se muestra
