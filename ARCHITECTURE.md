@@ -877,3 +877,40 @@ silently.
   (CSS `--wails-draggable`; `theme-init.js` sets `data-os` in the desktop build and index.css's
   `mac:` variant leaves room for the lights). No translucent backdrop: with
   `BackgroundTypeTranslucent`, Wails beta.25 on macOS left the web content invisible.
+
+## 23. Local AI engines (desktop)
+
+`backend/shared/ai` reaches the AI the person already has on this computer — never a paid API and
+never a key: the Claude Code (`claude`), Codex (`codex`) and Antigravity/Gemini (`agy`) CLIs with
+their own sign-ins, or a local Ollama server (`127.0.0.1:11434`, the only engine whose text never
+leaves the machine). One operation: a tool-less extraction of untrusted text into JSON held to a
+schema (`Request` → `json.RawMessage`); the caller validates every field, the answer is a claim.
+The pattern follows CodeFlow's `backend/ai` (code-flow-go), reduced to that one call.
+
+- **Engines** (measured 2026-12-12): `claude -p --output-format json --json-schema … --tools ""
+  --strict-mcp-config --setting-sources "" --no-session-persistence` → `structured_output`; never
+  `--bare`, which ignores the claude.ai sign-in and demands an API key. `codex exec --sandbox
+  read-only --ephemeral --output-schema <file> --output-last-message <file>`. `agy -p --output-format
+  json --json-schema …` → `structured_output`; agy never reads stdin, so its input is a file in its
+  work folder (`entrada.txt`) the prompt names, and `--dangerously-skip-permissions` is never passed.
+  Ollama: `/api/chat` with `format: <schema>`, `think: false`, `stream: false`, temperature 0 — but
+  `format` is not trusted (Ollama 0.32.6 with qwen3.6 ignored it: a bare number, a number where the
+  schema said string), so the schema is also in the system prompt and the first JSON object of the
+  reply is taken; callers must validate types leniently (amount as string or number).
+- **Running a CLI** (`runCLI`): an empty temp folder as cwd (no repo's settings, hooks or MCP
+  servers load), the input through stdin (agy: the work-folder file), never argv; the environment is
+  the app's with only PATH replaced; own process group, and a timeout/cancel kills the whole tree;
+  output capped at 4 MB.
+- **Finding binaries**: a Finder-launched app gets launchd's PATH, so `searchDirs` = inherited PATH
+  first (the person's own order: an old npm `codex` under mise must not shadow Homebrew's), then the
+  known install dirs (`~/.local/bin`, mise/nvm Node bins, Homebrew…); the child's PATH starts with the
+  binary's own folder (`claude` is a Node script).
+- **States and errors**: `Detect` → ready / not_installed / signed_out (`claude auth status`,
+  `codex login status`; agy has no check, «Probar» tells) / server_down / no_model. Failures are
+  `*ai.Error` with a `Kind` (usage_limit, signed_out, timeout, no_output…) read loosely from the
+  CLI's prose. `Registry.Extract(Choice)` tries the chosen engine, then — with `Fallback` or `Auto`
+  (order Claude → Codex → Gemini → Local) — the next ready one; `LocalOnly` never runs a cloud
+  engine; a `no_output` answer is not retried elsewhere.
+- **Tests** use shell-script stand-ins for the CLIs (argv, stdin and env asserted) and `httptest`
+  for Ollama; `APP_FINANCE_AI_LIVE=1 go test -run TestLiveEngines ./backend/shared/ai` runs an
+  invented email through the engines actually installed (spends plan quota, never in CI).
